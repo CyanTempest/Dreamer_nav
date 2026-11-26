@@ -91,26 +91,28 @@ class RtspFrontCamera:
 
 def build_proprio_state_13d(
     sdk_state: dict,
-    prev_vx: float,
-    prev_wz: float,
-    stagnation_feat: float,
+    odo_dist_m: float,
+    rel_yaw_rad: float,
+    prev_act_vx: float,
+    prev_act_wz: float,
+    steep_flag: float,
 ) -> np.ndarray:
-    """Assemble strict zero-privilege 13D state vector (state[5:7] ALWAYS 0.0)."""
+    """Assemble strict zero-privilege 13D state matching matrix_3dgs_worker.py (state[5:7] ALWAYS 0.0)."""
     st = np.zeros(13, dtype=np.float32)
     mc_vel = sdk_state.get("mc_vel", [0.0, 0.0, 0.0])
-    st[0] = float(sdk_state.get("reported_vx", mc_vel[0] if len(mc_vel) > 0 else 0.0))
-    st[1] = 0.0  # vy strictly 0
-    st[2] = float(sdk_state.get("reported_wz", sdk_state.get("imu_gz", 0.0)))
-    st[3] = float(sdk_state.get("imu_roll", 0.0))
-    st[4] = float(sdk_state.get("imu_pitch", 0.0))
-    st[5] = 0.0  # ZERO route privilege
-    st[6] = 0.0  # ZERO route privilege
-    st[7] = float(sdk_state.get("imu_gx", 0.0))
-    st[8] = float(sdk_state.get("imu_gy", 0.0))
-    st[9] = float(sdk_state.get("imu_gz", 0.0))
-    st[10] = float(prev_vx)
-    st[11] = float(prev_wz)
-    st[12] = float(stagnation_feat)
+    st[0] = float(min(odo_dist_m / 1000.0, 0.722))
+    st[1] = float(math.cos(rel_yaw_rad))
+    st[2] = float(math.sin(rel_yaw_rad))
+    st[3] = float(sdk_state.get("imu_pitch", 0.0))
+    st[4] = float(sdk_state.get("imu_roll", 0.0))
+    st[5] = 0.0  # ZERO ROUTE PRIVILEGE
+    st[6] = 0.0  # ZERO ROUTE PRIVILEGE
+    st[7] = float(sdk_state.get("reported_vx", mc_vel[0] if len(mc_vel) > 0 else 0.0))
+    st[8] = 0.0  # body vy strictly 0
+    st[9] = float(sdk_state.get("reported_wz", sdk_state.get("imu_gz", 0.0)))
+    st[10] = float(np.clip(prev_act_vx, -1.0, 1.0))
+    st[11] = float(np.clip(prev_act_wz, -1.0, 1.0))
+    st[12] = float(steep_flag)
     return st
 
 
@@ -166,6 +168,10 @@ def run_live_node(args: argparse.Namespace) -> None:
             self.rgb_t = -1e9
             self.last_vx = 0.0
             self.last_wz = 0.0
+            self.last_act_vx = 0.0
+            self.last_act_wz = 0.0
+            self.odo_dist_m = 0.75
+            self.init_yaw: Optional[float] = None
             self.last_step_t = time.monotonic()
 
             sensor_qos = QoSProfile(
@@ -254,6 +260,10 @@ def run_live_node(args: argparse.Namespace) -> None:
             self.policy.reset()
             self.safety.reset()
             self.stagnation.reset()
+            self.odo_dist_m = 0.75
+            self.init_yaw = float(snap.get("imu_yaw", 0.0))
+            self.last_act_vx = 0.0
+            self.last_act_wz = 0.0
             self.active_task = True
             self.task_deadline = time.monotonic() + self.max_task_s
             resp.success = True
@@ -306,17 +316,34 @@ def run_live_node(args: argparse.Namespace) -> None:
             if odom_xy is None and "mc_pos" in sdk_snap:
                 odom_xy = np.asarray(sdk_snap["mc_pos"][:2], dtype=np.float64)
 
-            stag_s, stag_feat = self.stagnation.update(
-                now, odom_xy=odom_xy, body_vx=float(sdk_snap.get("reported_vx", 0.0)), dt=dt
+            body_vx = float(sdk_snap.get("reported_vx", 0.0))
+            if body_vx > 0.02:
+                self.odo_dist_m += min(body_vx * dt, 0.60)
+            imu_yaw = float(sdk_snap.get("imu_yaw", 0.0))
+            if self.init_yaw is None:
+                self.init_yaw = imu_yaw
+            rel_yaw = imu_yaw - self.init_yaw
+            imu_pitch = float(sdk_snap.get("imu_pitch", 0.0))
+            steep_flag = float(metrics.front_steep_rise_m > 0.143 or abs(imu_pitch) > 0.140 or metrics.known_ratio < 0.28)
+
+            stag_s, _stag_feat = self.stagnation.update(
+                now, odom_xy=odom_xy, body_vx=body_vx, dt=dt
             )
-            state13 = build_proprio_state_13d(sdk_snap, self.last_vx, self.last_wz, stag_feat)
+            state13 = build_proprio_state_13d(
+                sdk_snap,
+                odo_dist_m=self.odo_dist_m,
+                rel_yaw_rad=rel_yaw,
+                prev_act_vx=self.last_act_vx,
+                prev_act_wz=self.last_act_wz,
+                steep_flag=steep_flag,
+            )
 
             raw_vx, raw_wz = self.policy.act(rgb64, bev_geo, bev_aux, state13, metrics)
             decision = self.safety.step(
                 raw_vx=raw_vx,
                 raw_wz=raw_wz,
                 roll=float(sdk_snap.get("imu_roll", 0.0)),
-                pitch=float(sdk_snap.get("imu_pitch", 0.0)),
+                pitch=imu_pitch,
                 metrics=metrics,
                 stagnation_s=stag_s,
                 now_s=now,
@@ -324,6 +351,10 @@ def run_live_node(args: argparse.Namespace) -> None:
                 sensor_fresh=sensor_fresh,
             )
             self.last_vx, self.last_wz = decision.vx, decision.wz
+            max_fwd = max(float(self.cfg["control"]["max_vx_forward"]), 1e-3)
+            max_wz = max(float(self.cfg["control"]["max_wz"]), 1e-3)
+            self.last_act_vx = float(np.clip(decision.vx / max_fwd, -1.0, 1.0))
+            self.last_act_wz = float(np.clip(decision.wz / max_wz, -1.0, 1.0))
 
             if self.active_task and self.sdk is not None:
                 if now >= self.task_deadline or not sdk_snap.get("usable"):
