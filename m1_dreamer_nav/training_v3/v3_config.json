@@ -1,0 +1,88 @@
+{
+  "version": "v3_antistuck_robust",
+  "description": "Real MATRiX v1.1.2 M1 [Stair] + Original 42.6M 3DGS + Dual-Airy LiDAR DreamerV3 v3 combining v2 steep-stair stability with zxj_v015 anti-stuck & Sim2Real DR",
+  "strict_redlines": {
+    "keep_rgb_3dgs": true,
+    "route_inputs": false,
+    "zero_state_indices": [5, 6],
+    "vy_always_zero": true,
+    "locomotion_mode": "matrix_m1_stair"
+  },
+  "action_space": {
+    "vx_range_mps": [-0.20, 0.45],
+    "wz_range_radps": [-0.60, 0.60],
+    "slew_rates": [0.50, 1.00],
+    "steep_envelope": {
+      "pitch_slow_rad": 0.14,
+      "roll_slow_rad": 0.16,
+      "vx_slow_cap": 0.30,
+      "pitch_steep_rad": 0.24,
+      "roll_steep_rad": 0.24,
+      "vx_steep_cap": 0.22,
+      "yaw_slowdown_gain": 0.45,
+      "yaw_slowdown_floor": 0.38
+    }
+  },
+  "observation_space": {
+    "rgb": [64, 64, 3],
+    "bev_geo": [64, 64, 3],
+    "bev_aux": [64, 64, 3],
+    "state": 13,
+    "stagnation_feature_index": 12,
+    "stagnation_scale_s": 10.0,
+    "stagnation_clip_s": 20.0,
+    "stagnation_progress_threshold_m": 0.12
+  },
+  "curriculum_failure_zones": {
+    "failure_zone_prob": 0.55,
+    "yaw_jitter_deg": 40.0,
+    "lateral_jitter_m": 0.45,
+    "zones_m": [
+      {"name": "start_plaza_handrail", "start": 0.6, "end": 25.0, "weight": 0.32},
+      {"name": "mid_reverse_179m", "start": 170.0, "end": 188.0, "weight": 0.12},
+      {"name": "mid_stuck_247m", "start": 240.0, "end": 256.0, "weight": 0.12},
+      {"name": "mid_reverse_397m", "start": 390.0, "end": 406.0, "weight": 0.12},
+      {"name": "late_offroute_539m", "start": 530.0, "end": 550.0, "weight": 0.12},
+      {"name": "finish_steep_and_goal", "start": 685.0, "end": 721.83, "weight": 0.20}
+    ]
+  },
+  "domain_randomization": {
+    "rgb_brightness_jitter": 0.22,
+    "rgb_contrast_jitter": 0.20,
+    "rgb_blur_prob": 0.20,
+    "rgb_cutout_prob": 0.20,
+    "rgb_cutout_size": 8,
+    "bev_height_noise_std": 0.02,
+    "bev_dropout_prob": 0.05,
+    "bev_patch_dropout_prob": 0.12,
+    "bev_patch_size": 6,
+    "imu_bias_rad": 0.025,
+    "action_scale_range": [0.85, 1.15],
+    "obs_latency_frames_prob": 0.30
+  },
+  "reward_v3": {
+    "progress_weight": 3.5,
+    "heading_align_weight": 0.25,
+    "stagnation_grace_s": 3.0,
+    "stagnation_penalty_per_s": 0.35,
+    "open_space_reverse_penalty": 1.2,
+    "blocked_reverse_bonus": 0.20,
+    "steep_overspeed_penalty": 0.80,
+    "attitude_penalty_weight": 0.60,
+    "action_smooth_weight": 0.05,
+    "terminal_flip_penalty": -10.0,
+    "terminal_offroute_penalty": -8.0,
+    "terminal_stuck_penalty": -8.0,
+    "finish_bonus": 25.0
+  },
+  "colab_training": {
+    "recommended_gpu": "L4",
+    "parallel_matrix_workers": 3,
+    "compute_dtype": "bfloat16",
+    "dual_replay_online_ratio": 0.50,
+    "recovery_weight": 6.0,
+    "recovery_onset_weight": 8.0,
+    "focused_failure_batch_every": 4,
+    "target_online_steps": 25000
+  }
+}

@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MATRiX v1.1.2 · M1 官方登阶模式 [STAIR] · 原版 3DGS 实景 DreamerV3 端到端导航实录</title>
+  <style>
+    :root {
+      --bg: #0b111b;
+      --panel: #131d2e;
+      --border: #23334d;
+      --accent: #34d399;
+      --accent2: #60a5fa;
+      --accent3: #f59e0b;
+      --text: #e6edf7;
+      --muted: #93a4bd;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: 20px 28px;
+    }
+    .wrap { max-width: 1360px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    h1 { font-size: 19px; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .badge {
+      background: rgba(52, 211, 153, 0.16);
+      color: var(--accent);
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      transition: 0.15s;
+    }
+    button:hover { border-color: var(--accent); }
+    button.active {
+      background: rgba(52, 211, 153, 0.18);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+    button.active-r12 {
+      background: rgba(245, 158, 11, 0.18);
+      border-color: var(--accent3);
+      color: #fff;
+      font-weight: 600;
+    }
+    button.active-r11 {
+      background: rgba(96, 165, 250, 0.18);
+      border-color: var(--accent2);
+      color: #fff;
+      font-weight: 600;
+    }
+    .player-box {
+      background: #05080f;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+    }
+    video { width: 100%; display: block; aspect-ratio: 16 / 9; background: #000; }
+    .chapters {
+      margin-top: 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .chapters-title { font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+    .chapter-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 8px;
+    }
+    .chap-btn { text-align: left; padding: 9px 12px; }
+    .chap-btn strong { display: block; font-size: 13px; color: var(--accent); margin-bottom: 2px; }
+    .chap-btn span { font-size: 12px; color: var(--muted); }
+    .stats {
+      margin-top: 14px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+      gap: 10px;
+    }
+    .stat-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .stat-card .k { font-size: 12px; color: var(--muted); }
+    .stat-card .v { font-size: 17px; font-weight: 700; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>
+        MATRiX v1.1.2 · M1 官方 <code>[STAIR 登阶模式全程]</code> · <span id="verTitle">原版 3DGS 闭环训练 v2 (L4 三路并行在线 RL)</span>
+        <span class="badge" id="verBadge">720.63 / 721.83 m (99.83%) · 全程仅 1 次物理翻车 (-94%) · 8 次无摔跨窗</span>
+      </h1>
+      <div class="toolbar">
+        <button id="btnV2_6x" class="active" onclick="selectVideo('v2', '6x')">v2 原版3DGS · 6× 速览 (2分59秒)</button>
+        <button id="btnV2_1x" onclick="selectVideo('v2', '1x')">v2 原版3DGS · 1× 720p原片 (17分56秒)</button>
+        <button id="btnV1_6x" onclick="selectVideo('d3dgs', '6x')">对比 v1 · 6×</button>
+        <button id="btnR12_6x" onclick="selectVideo('r12', '6x')">对比 R12 · 6×</button>
+        <button id="btnR11_6x" onclick="selectVideo('r11', '6x')">对比 R11 · 6×</button>
+        <span style="color:var(--muted);font-size:12px;margin-left:4px;">倍速:</span>
+        <button onclick="setRate(1)">1×</button>
+        <button onclick="setRate(2)">2×</button>
+        <button onclick="setRate(4)">4×</button>
+      </div>
+    </header>
+
+    <div class="player-box">
+      <video id="vid" controls autoplay muted playsinline preload="metadata" src="/data/rollout/m1_stair_dreamer3dgs_v2_6x.mp4"></video>
+    </div>
+
+    <div class="chapters">
+      <div class="chapters-title" id="chapHeader">v2 原版 3DGS 端到端闭环实录关键赛段一键跳转（自动适配 1× / 6× 时间轴）：</div>
+      <div class="chapter-grid" id="chapGrid"></div>
+    </div>
+
+    <div class="stats" id="statsGrid"></div>
+  </div>
+
+  <script>
+    const vid = document.getElementById('vid');
+    let curVer = 'v2';
+    let curMode = '6x';
+
+    const CONFIG = {
+      v2: {
+        title: 'DreamerV3 v2 · 原版 42.6M 3DGS + 双 Airy LiDAR 真实 MATRiX 三路并行在线 RL 版',
+        badge: '0.68 → 720.63 / 721.83 m (99.83%) · 仅 1 次物理翻车 (较 v1 降 94%) · 8 次无摔跨窗',
+        src6x: '/data/rollout/m1_stair_dreamer3dgs_v2_6x.mp4',
+        src1x: '/data/rollout/m1_stair_dreamer3dgs_v2_1x.mp4',
+        chapters: [
+          { sec: 106, title: '24.0m → 179.1m 首段无摔连攀 (+155.1m)', desc: 'w00→w01 连续两次干净 window_handoff，零翻车穿越前 179m' },
+          { sec: 272, title: '182.0m → 247.7m 盘山弯道 (+65.7m)', desc: 'vy=0 非完整约束与转向耦合降速平顺过弯' },
+          { sec: 376, title: '251.6m → 397.6m 林荫长道无摔 (+146.0m)', desc: 'w04→w05 连续无摔跨窗，全程居中沿石板路推进' },
+          { sec: 589, title: '399.3m → 539.6m 山脊窄径无摔 (+140.3m)', desc: 'w07→w08 连续无摔跨窗，密集灌木窄道精准居中' },
+          { sec: 752, title: '542.7m → 693.3m 陡降盲阶+长阶 (+150.7m)', desc: 'w10→w11 连续两次干净 window_handoff，零翻车攻克最难盲阶' },
+          { sec: 993, title: '695.8m → 720.6m 终段石阶冲刺', desc: '沿终段青石阶下探抵近 720.63m (99.83%)' }
+        ],
+        stats: [
+          ['底层运动控制器', 'MATRiX v1.1.2 M1 [Stair 100%]'],
+          ['高层导航策略', 'DreamerV3 v2 (u=9,157 · 13,858 实机在线步)'],
+          ['全程物理翻车次数', '仅 1 次 (较 v1 的 16 次下降 93.8%)'],
+          ['干净跨窗 / 连续无摔', '8 次 window_handoff · 4 段 >140m 无摔连推'],
+          ['特权信息校验', '零路线特权 (route_inputs=false, state[5:7]=0)']
+        ]
+      },
+      d3dgs: {
+        title: 'DreamerV3 v1 · 原版 42.6M 3DGS + 双 Airy LiDAR 初始版 (对比参考)',
+        badge: '0.68 → 721.12 / 721.83 m (99.90%) · 16 次物理翻车 · 1 次跨窗',
+        src6x: '/data/rollout/m1_stair_dreamer3dgs_6x.mp4',
+        src1x: '/data/rollout/m1_stair_dreamer3dgs_1x.mp4',
+        chapters: [
+          { sec: 58, title: '29.7m → 97.7m 首段连攀 (+68.0m)', desc: '实景青石阶+林荫道零路线特权连续自主爬升 68 米' },
+          { sec: 106, title: '107.5m → 183.9m 最长单段 (+76.4m)', desc: '全赛道最长连续推进，3DGS 前视 RGB 与双雷达融合避障' },
+          { sec: 151, title: '198.3m → 246.8m 盘山弯道 (+48.5m)', desc: 'vy=0 非完整约束直出 [a_vx, a_wz] 平顺过弯' },
+          { sec: 305, title: '431.7m → 466.8m 山脊窄石径 (+35.1m)', desc: '窄石板路与两侧灌木边界精准保持居中通行' },
+          { sec: 429, title: '542.7m → 597.9m 陡降盲阶零摔 (+55.1m)', desc: '一次性直通最难陡降盲阶并触发 window_handoff 无跌倒' },
+          { sec: 469, title: '623.7m → 693.4m 终段冲刺 (+69.7m)', desc: '末段长阶单段连续推进 69.7m，最终抵近 721.12m (99.9%)' }
+        ],
+        stats: [
+          ['底层运动控制器', 'MATRiX v1.1.2 M1 [Stair 100%]'],
+          ['高层导航策略', 'DreamerV3 v1 (u=2,374 · 1,007 实机在线步)'],
+          ['全程物理翻车次数', '16 次 (辅助复位 22 次)'],
+          ['最长单段连续推进', '76.42 m (1 次 window_handoff)'],
+          ['特权信息校验', '零路线特权 (route_inputs=false, state[5:7]=0)']
+        ]
+      },
+      r12: {
+        title: 'R12 物理对齐升级版 (简化代理地图训练 · 对比参考)',
+        badge: '721.86 / 721.83 m 完赛 · 简化2.5D代理地图训练',
+        src6x: '/data/rollout/m1_stair_r12_6x.mp4',
+        src1x: '/data/rollout/m1_stair_r12_full_1x.mp4',
+        chapters: [
+          { sec: 24, title: '4.6m → 140.8m 长距连续攀爬 (136.2m)', desc: '0.28m/s 登阶限速消除 36m 翻车，单段连爬 136 米' },
+          { sec: 155, title: '90m 林荫树冠段 (无假红墙)', desc: '高度锥体滤波彻底消除树冠假障碍，0.81m/s 畅行' },
+          { sec: 422, title: '181.2m → 242.2m 盘山弯道 (61.0m)', desc: 'vy=0 非完整约束转向跟踪，无横移指令冲突' },
+          { sec: 1018, title: '381.2m → 499.6m 山脊巨石段 (118.4m)', desc: '纯双 Airy 雷达零深度相机特权单段推进 118.4 米' },
+          { sec: 1500, title: '575.8m → 613.5m 陡降盲阶突破 (37.7m)', desc: '攻克 R11 连续 7 次卡死/调头瓶颈，稳健直降陡阶' },
+          { sec: 2062, title: '677.6m → 721.86m 零 OOD 冲线', desc: '里程计漂移缩小 3.9× (747.3m vs 821.2m)，稳健冲线' }
+        ],
+        stats: [
+          ['底层运动控制器', 'MatrixMotionControl [Stair 100%]'],
+          ['高层导航策略', 'DreamerV3 R12 (简化代理地图微调)'],
+          ['翻车+卡死物理故障', '5 次 (较 R11 的 12 次下降 58%)'],
+          ['陡降盲阶 (576–614m)', '单段连续推进 37.7 m'],
+          ['全程里程计累计误差', '+25.5 m / +3.5% (零 OOD 越界)']
+        ]
+      },
+      r11: {
+        title: 'R11 初始基线版 (改进前对比)',
+        badge: '721.95 / 721.83 m 完赛 · 改进前基线',
+        src6x: '/data/rollout/m1_stair_r11_6x.mp4',
+        src1x: '/data/rollout/m1_stair_r11_full_1x.mp4',
+        chapters: [
+          { sec: 58, title: '36.3m 首段陡阶高速翻车', desc: '0.80m/s 冲阶导致俯仰磕碰触发 overturned_or_low' },
+          { sec: 75, title: '37.3m → 181.6m 长距巡航 (144.4m)', desc: '树冠在右上角 BEV 中形成大量红色假墙' },
+          { sec: 615, title: '387.1m → 515.2m 山脊巨石段 (128.1m)', desc: '中段宽路面连续绕障推进' },
+          { sec: 1120, title: '590.8m → 620.6m 陡降盲阶连卡 7 次', desc: '缺深度相机+全向横移错配导致频繁 150° 调头卡死' },
+          { sec: 1750, title: '708m 末段里程计 OOD (+99m 漂移)', desc: '状态首维飙至 0.821 超出 0.722 训练分布上限' },
+          { sec: 1825, title: '720.6m → 721.95m 终点冲线', desc: '跨过 721.83m 终点门' }
+        ],
+        stats: [
+          ['底层运动控制器', 'MatrixMotionControl [Stair 100%]'],
+          ['高层导航策略', 'DreamerV3 R11 (全向运动学基线)'],
+          ['翻车+卡死物理故障', '12 次 (3 次翻车 + 9 次卡死)'],
+          ['陡降盲阶 (590–621m)', '连续 7 次卡死 / 翻车'],
+          ['全程里程计累计误差', '+99.2 m / +13.7% (末段 OOD)']
+        ]
+      }
+    };
+
+    function renderMeta() {
+      const cfg = CONFIG[curVer];
+      document.getElementById('verTitle').textContent = cfg.title;
+      document.getElementById('verBadge').textContent = cfg.badge;
+      const prefix = curVer === 'v2' ? 'v2 原版 3DGS 端到端闭环实录 ' : (curVer === 'd3dgs' ? 'v1 原版 3DGS ' : (curVer === 'r12' ? 'R12 ' : 'R11 '));
+      document.getElementById('chapHeader').textContent =
+        prefix + '关键赛段一键跳转（自动适配 1× 原片 / 6× 速览版时间轴）：';
+      document.getElementById('chapGrid').innerHTML = cfg.chapters.map(c =>
+        `<button class="chap-btn" onclick="jump1x(${c.sec})"><strong>${c.title}</strong><span>${c.desc}</span></button>`
+      ).join('');
+      document.getElementById('statsGrid').innerHTML = cfg.stats.map(([k, v]) =>
+        `<div class="stat-card"><div class="k">${k}</div><div class="v">${v}</div></div>`
+      ).join('');
+
+      document.getElementById('btnV2_6x').className = (curVer === 'v2' && curMode === '6x') ? 'active' : '';
+      document.getElementById('btnV2_1x').className = (curVer === 'v2' && curMode === '1x') ? 'active' : '';
+      document.getElementById('btnV1_6x').className = (curVer === 'd3dgs') ? 'active-r12' : '';
+      document.getElementById('btnR12_6x').className = (curVer === 'r12') ? 'active-r12' : '';
+      document.getElementById('btnR11_6x').className = (curVer === 'r11') ? 'active-r11' : '';
+    }
+
+    function selectVideo(ver, mode) {
+      const sameVer = (ver === curVer);
+      const ratio = (sameVer && vid.duration) ? (vid.currentTime / vid.duration) : 0;
+      curVer = ver;
+      curMode = mode;
+      renderMeta();
+      const cfg = CONFIG[curVer];
+      vid.src = (curMode === '1x') ? cfg.src1x : cfg.src6x;
+      vid.onloadedmetadata = () => {
+        if (sameVer && ratio > 0) vid.currentTime = ratio * vid.duration;
+        vid.play();
+      };
+    }
+
+    function setRate(r) { vid.playbackRate = r; }
+    function jump1x(sec1x) {
+      vid.currentTime = (curMode === '1x') ? sec1x : (sec1x / 6.0);
+      vid.play();
+    }
+
+    renderMeta();
+  </script>
+</body>
+</html>
