@@ -43,6 +43,8 @@ class SafetyAndAntiStuckController:
         self.pitch_steep = float(saf.get("pitch_steep_rad", 0.24))
         self.roll_steep = float(saf.get("roll_steep_rad", 0.24))
         self.vx_steep_cap = float(saf.get("vx_steep_cap", 0.22))
+        self.wz_slow_cap = float(saf.get("wz_slow_cap", 0.45))
+        self.wz_steep_cap = float(saf.get("wz_steep_cap", 0.30))
         self.pitch_abort = float(saf.get("pitch_abort_rad", 0.62))
         self.roll_abort = float(saf.get("roll_abort_rad", 0.58))
         self.yaw_slow_gain = float(saf.get("yaw_slowdown_gain", 0.45))
@@ -169,6 +171,15 @@ class SafetyAndAntiStuckController:
             mode = "steep_cap"
             reason = f"rear_clearance({metrics.rear_clearance_m:.2f}m)"
 
+        # v4.1 stair yaw envelope (matches sim worker; v4 flips all followed stair yaw zigzag)
+        wz_cap = None
+        if abs(pitch) > self.pitch_steep or abs(roll) > self.roll_steep:
+            wz_cap = self.wz_steep_cap
+        elif abs(pitch) > self.pitch_slow or abs(roll) > self.roll_slow or steep_bev:
+            wz_cap = self.wz_slow_cap
+        if wz_cap is not None:
+            wz = float(np.clip(wz, -wz_cap, wz_cap))
+
         # v2 IMU + BEV steep-stair speed envelope (proven 16 -> 1 flips!)
         if vx > 0.0:
             if abs(pitch) > self.pitch_steep or abs(roll) > self.roll_steep:
@@ -185,6 +196,9 @@ class SafetyAndAntiStuckController:
             yaw_scale = max(self.yaw_slow_floor, 1.0 - self.yaw_slow_gain * a_wz_norm)
             vx *= yaw_scale
 
-        # 4. ZXJ-style physical command slew limiter
+        # 4. ZXJ-style physical command slew limiter (stair yaw cap is hard, applied after slew)
         vx_out, wz_out = self._slew(vx, wz, dt)
+        if wz_cap is not None:
+            wz_out = float(np.clip(wz_out, -wz_cap, wz_cap))
+            self.prev_wz = wz_out
         return ControlDecision(vx_out, wz_out, mode, reason, stagnation_s)

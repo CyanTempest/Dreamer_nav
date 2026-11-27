@@ -215,14 +215,22 @@ def action_to_stair_cmd(
         wz_rps = a_wz * 0.90                             # [-0.90, +0.90] rad/s
         if vx_mps > 0.0:
             vx_mps *= max(0.38, 1.0 - 0.45 * abs(a_wz))
-    if vx_mps > 0.0 and (steep or abs(pitch) > 0.14 or abs(roll) > 0.16):
+    stair_env = steep or abs(pitch) > 0.14 or abs(roll) > 0.16
+    stair_steep = abs(pitch) > 0.24 or abs(roll) > 0.24
+    if vx_mps > 0.0 and stair_env:
         vx_mps = min(vx_mps, 0.30)
-        if abs(pitch) > 0.24 or abs(roll) > 0.24:
+        if stair_steep:
             vx_mps = min(vx_mps, 0.22)
     if prev_cmd_mps is not None:
         # 5 Hz step (dt = 0.20 s): max_dvx = 0.70 m/s^2 * 0.2 = 0.14 m/s, max_dwz = 2.0 rad/s^2 * 0.2 = 0.40 rad/s
+        # (1.0 rad/s^2 -> 0.20 rad/s on stairs, same as Orin safety_controller slew_wz_radps2)
         vx_mps = prev_cmd_mps[0] + float(np.clip(vx_mps - prev_cmd_mps[0], -0.14, 0.14))
-        wz_rps = prev_cmd_mps[1] + float(np.clip(wz_rps - prev_cmd_mps[1], -0.40, 0.40))
+        dwz = 0.20 if stair_env else 0.40
+        wz_rps = prev_cmd_mps[1] + float(np.clip(wz_rps - prev_cmd_mps[1], -dwz, dwz))
+    if stair_env:
+        # v4.1 stair yaw envelope: v4 flips (676/707/711/722m) all followed +-0.6..1.0 rad/s yaw zigzag on stairs
+        wz_cap = 0.30 if stair_steep else 0.45
+        wz_rps = float(np.clip(wz_rps, -wz_cap, wz_cap))
     if override_mps is not None and steep_for_escape(steep, pitch, roll):
         # A stationary escape turn must stop immediately, even after slew and DR gain.
         vx_mps = 0.0
