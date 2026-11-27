@@ -32,5 +32,5 @@ vm_sums=$(vm "cd /content/m3dgs && md5sum data/route.npz data/ground.npy src/mat
 vm "ls -la $BASE_CKPT /tmp/m3dgs/gs3d.sock"
 
 echo "[deploy_v6] 5. Launching run_v6_pipeline.sh (BASE_CKPT=$BASE_CKPT ONLINE_S=$ONLINE_S)..."
-vm "BASE_CKPT=$BASE_CKPT ONLINE_S=$ONLINE_S setsid nohup bash /content/m3dgs/ops/run_v6_pipeline.sh </dev/null >/content/m3dgs/logs/v6_master.log 2>&1 & sleep 3; pgrep -af run_v6_pipeline"
+vm "BASE_CKPT=$BASE_CKPT ONLINE_S=$ONLINE_S POOL_SEED=${POOL_SEED:-7100} setsid nohup bash /content/m3dgs/ops/run_v6_pipeline.sh </dev/null >/content/m3dgs/logs/v6_master.log 2>&1 & sleep 3; pgrep -af run_v6_pipeline"
 echo "DEPLOY_V6_OK"

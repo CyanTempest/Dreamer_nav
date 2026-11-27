@@ -1,6 +1,7 @@
 #!/bin/bash
 # v6 online training on the user-edited route with the v6 reward (two-tier lateral, roll), offline replay
 # relabelled with the same referee; ONNX export and full-course evaluation on Colab L4.
+# v6_prev_online_data (optional) holds episodes from an interrupted v6 run that is resumed from its checkpoint.
 # Usage: BASE_CKPT=/content/m3dgs/runs/v4_online/latest.pkl ONLINE_S=3600 bash run_v6_pipeline.sh
 set -euo pipefail
 
@@ -45,7 +46,7 @@ wait_server() {
 
 mark "RELABEL_OFFLINE_REPLAY"
 "$NAVPY" -u "$ROOT/ops/relabel_rewards.py" --route "$ROOT/data/route.npz" --ground "$ROOT/data/ground.npy" \
-  --in-dirs "$ROOT/v2_online_data" "$ROOT/v4_online_data" "$ROOT/v5_online_data" --out-root "$RELABEL" \
+  --in-dirs "$ROOT/v2_online_data" "$ROOT/v4_online_data" "$ROOT/v5_online_data" "$ROOT/v6_prev_online_data" --out-root "$RELABEL" \
   2>&1 | tee "$LOGS/v6_relabel.log"
 
 mark "WAIT_GS3D_SOCK"
@@ -64,7 +65,7 @@ rm -f "$SOCK"
   --online-frac 0.5 --min-online-steps 1500 --replay-capacity 60000 \
   --save-every-s 300 --online-duration-s "$ONLINE_S" \
   --load-ckpt "$BASE_CKPT" \
-  --data-dirs "$RELABEL/v2_online_data" "$RELABEL/v4_online_data" "$RELABEL/v5_online_data" --logdir "$ROOT/runs/v6_online" \
+  --data-dirs "$RELABEL/v2_online_data" "$RELABEL/v4_online_data" "$RELABEL/v5_online_data" "$RELABEL/v6_prev_online_data" --logdir "$ROOT/runs/v6_online" \
   >"$LOGS/v6_online_server.log" 2>&1 &
 srv_pid=$!
 wait_server "$LOGS/v6_online_server.log"
@@ -72,7 +73,7 @@ wait_server "$LOGS/v6_online_server.log"
 mark "V6_ONLINE_POOL"
 "$NAVPY" -u "$ROOT/ops/run_pool.py" \
   --workers 3 --driver dreamer --focus-prob 0.6 --yaw-jitter-deg 10 --dr --anti-stuck off \
-  --max-steps 400 --duration-s $((ONLINE_S - 100)) --target-steps 0 --seed 7100 \
+  --max-steps 400 --duration-s $((ONLINE_S - 100)) --target-steps 0 --seed "${POOL_SEED:-7100}" \
   --out-dir "$ROOT/v6_online_data" --runs-dir "$ROOT/runs/v6_online_logs" \
   2>&1 | tee "$LOGS/v6_pool.log"
 
