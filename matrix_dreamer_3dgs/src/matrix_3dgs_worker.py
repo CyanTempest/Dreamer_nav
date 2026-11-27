@@ -22,7 +22,7 @@ from matrix_mc_udp_test import UdpRobotController
 from control import attitude
 from odometry import planar_velocity
 from perception_bridge import Stream, Memory, load_env_config, load_env_config
-from reward_referee import TrailReferee
+from reward_referee import StallTracker, TrailReferee
 
 # Calibration verified on MATRiX v1.1.2 M1 Stair
 FORWARD_SCALE = 1.715
@@ -369,8 +369,7 @@ def main():
 
         memory.clear()
         prev_s = float(spawn_spec.get("station_m", spawn_spec.get("s", 0.75)))
-        best_s = prev_s
-        stall_s = 0.0
+        stall = StallTracker(prev_s, 0.0)
         stall_limit = 35.0 if args.eval_full else 16.0
         anti_stuck = OnboardAntiStuckFSM()
         prev_act = np.zeros(2, dtype=np.float32)
@@ -481,19 +480,16 @@ def main():
                 if clr0 < 0.26 or abs(roll) > 0.80 or abs(pitch) > 0.80:
                     reason = "stand_failed"
                     break
-                prev_s = best_s = s0
+                prev_s = s0
+                stall = StallTracker(s0, herr0)
                 ev = referee.step_reward(pose, prev_s, prev_act, prev_act, 0.0, args.window_end, 0.0)
                 ev.reward = 0.0
                 ev.done = False
                 ev.terminal = False
                 ev.reason = ""
             else:
-                ev = referee.step_reward(pose, prev_s, prev_act, prev_prev_act, stall_s if not args.eval_full else (stall_s * 16.0 / stall_limit), args.window_end, max(0.0, best_s - prev_s))
-                if ev.station > best_s + 0.05:
-                    best_s = ev.station
-                    stall_s = 0.0
-                else:
-                    stall_s += 0.20
+                ev = referee.step_reward(pose, prev_s, prev_act, prev_prev_act, stall.stall_s if not args.eval_full else (stall.stall_s * 16.0 / stall_limit), args.window_end, max(0.0, stall.best_s - prev_s))
+                stall.update(ev.station, ev.heading_err)
                 prev_s = ev.station
 
             is_first = (step_idx == 0)
@@ -503,7 +499,7 @@ def main():
             if args.driver == "dreamer":
                 act = dr_client.act(args.worker_id, rgb, bev, state, prev_act, ev.reward, is_first, is_last, is_term)
             else:
-                act = np.zeros(2, dtype=np.float32) if is_last else expert_action(ev, bool(steep_flag > 0.5), rng, mix_mode, noise_state, step_idx, stall_s=stall_s)
+                act = np.zeros(2, dtype=np.float32) if is_last else expert_action(ev, bool(steep_flag > 0.5), rng, mix_mode, noise_state, step_idx, stall_s=stall.stall_s)
 
             esc_active = False
             if is_last:

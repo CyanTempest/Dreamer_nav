@@ -106,13 +106,18 @@ def main():
 
     t0 = time.time()
     end_epoch = int(t0) + args.budget_s
+    # v5 looped 9x at 717.9m: each respawn near the finish reused the same pose and reversed. Stop (unfinished)
+    # once 3 consecutive legs fail to reach further than before.
+    best_reach = station
+    no_gain = 0
 
     for leg_idx in range(start_idx, args.max_legs):
         if time.time() >= end_epoch or station >= finish_s - 0.5:
             break
         if leg_idx == 0 and "fit-0.75" in catalog:
             slot = 0
-            pose = dict(catalog["fit-0.75"], station_m=0.75)
+            pose = dict(catalog["fit-0.75"])
+            pose.setdefault("station_m", 0.75)
             placement = "fit-0.75"
         else:
             slot, pose = pick_slot_and_pose(station, banks)
@@ -155,6 +160,13 @@ def main():
             if s_max >= finish_s - 0.5 or (slot >= 13 and reason == "finish"):
                 station = max(s_max, finish_s)
                 break
+            if s_max > best_reach + 0.5:
+                best_reach, no_gain = s_max, 0
+            else:
+                no_gain += 1
+                if no_gain >= 3:
+                    print(f"[stage3_eval] STALLED: {no_gain} legs without passing {best_reach:.2f}m, stopping (unfinished)", flush=True)
+                    break
             next_s = max(placed_s + 2.0, s_max + (0.2 if is_handoff else 1.5))
             if s_max < finish_s - 0.5 and next_s >= finish_s - 0.5:
                 next_s = max(finish_s - 8.0, s_max - 3.0)

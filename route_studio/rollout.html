@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>ATEC v9 真实 3DGS 赛道 — DreamerV3 零路线特权 (R11) 实景推理回放</title>
+<style>
+  :root {
+    --bg: #0b0f19;
+    --panel: rgba(15, 23, 42, 0.88);
+    --border: rgba(148, 163, 184, 0.24);
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 100vw; height: 100vh; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif;
+    user-select: none;
+  }
+  #canvas-wrap { position: absolute; inset: 0; }
+
+  #top-bar {
+    position: absolute; top: 14px; left: 16px; right: 16px;
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    padding: 10px 16px; border-radius: 12px;
+    background: var(--panel); border: 1px solid var(--border);
+    backdrop-filter: blur(12px); z-index: 20;
+  }
+  .title-block h1 { font-size: 15px; font-weight: 700; letter-spacing: 0.2px; display: flex; align-items: center; gap: 8px; }
+  .badge {
+    font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 600;
+    background: rgba(52, 211, 153, 0.18); color: var(--green); border: 1px solid rgba(52, 211, 153, 0.45);
+  }
+  .badge-blue {
+    background: rgba(56, 189, 248, 0.18); color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.45);
+  }
+  .title-block p { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+  .telemetry {
+    display: flex; align-items: center; gap: 18px;
+  }
+  .metric { text-align: right; }
+  .metric .lbl { font-size: 10.5px; color: var(--muted); }
+  .metric .val { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  #bev-card {
+    position: absolute; right: 18px; bottom: 84px;
+    width: 236px; padding: 10px; border-radius: 12px;
+    background: var(--panel); border: 1px solid var(--border);
+    backdrop-filter: blur(12px); z-index: 20;
+  }
+  #bev-card .hdr {
+    font-size: 11.5px; font-weight: 600; color: #e2e8f0; margin-bottom: 6px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  #bev-canvas {
+    width: 216px; height: 216px; border-radius: 8px; display: block;
+    image-rendering: pixelated; border: 1px solid rgba(255,255,255,0.14);
+  }
+  #bev-legend {
+    margin-top: 6px; font-size: 10.5px; color: var(--muted);
+    display: flex; justify-content: space-between;
+  }
+
+  #minimap-card {
+    position: absolute; left: 18px; bottom: 84px;
+    width: 220px; padding: 8px; border-radius: 12px;
+    background: var(--panel); border: 1px solid var(--border);
+    backdrop-filter: blur(12px); z-index: 20;
+  }
+  #minimap-canvas { width: 204px; height: 204px; border-radius: 8px; display: block; cursor: pointer; }
+  #minimap-card .hdr { font-size: 11px; color: var(--muted); margin-bottom: 5px; display: flex; justify-content: space-between; }
+
+  #controls-bar {
+    position: absolute; left: 16px; right: 16px; bottom: 14px;
+    padding: 10px 16px; border-radius: 12px;
+    background: var(--panel); border: 1px solid var(--border);
+    backdrop-filter: blur(12px); z-index: 20;
+    display: flex; align-items: center; gap: 12px;
+  }
+  button, select {
+    background: rgba(30, 41, 59, 0.9); color: var(--text);
+    border: 1px solid var(--border); border-radius: 7px;
+    padding: 6px 11px; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: rgba(56, 189, 248, 0.22); border-color: var(--accent); color: #e0f2fe; }
+  #scrubber { flex: 1; accent-color: var(--accent); cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="canvas-wrap"></div>
+
+<div id="top-bar">
+  <div class="title-block">
+    <h1>
+      ATEC v9 真实 3DGS 赛道实景推理
+      <span class="badge">全程 719.4m 连续 0 干预直达终点 (0.59 m/s)</span>
+      <span class="badge badge-blue">零路线特权 R11 · 仅机载双雷达 BEV + 里程计</span>
+    </h1>
+    <p id="sub-status">正在加载全场景 3DGS 与策略真实推理轨迹...</p>
+  </div>
+  <div class="telemetry">
+    <div class="metric"><div class="lbl">当前桩号 / 全程</div><div class="val" id="m-station">2.0 / 721.4 m</div></div>
+    <div class="metric"><div class="lbl">实时速度</div><div class="val" id="m-speed" style="color:var(--accent)">0.00 m/s</div></div>
+    <div class="metric"><div class="lbl">人工协助次数</div><div class="val" id="m-assist" style="color:var(--green)">0 次</div></div>
+    <div class="metric"><div class="lbl">仿真时钟</div><div class="val" id="m-time">0.0 s</div></div>
+  </div>
+</div>
+
+<div id="minimap-card">
+  <div class="hdr"><span>全园 3DGS 轨迹总览</span><span id="m-pct" style="color:var(--green)">0.3%</span></div>
+  <canvas id="minimap-canvas" width="408" height="408"></canvas>
+</div>
+
+<div id="bev-card">
+  <div class="hdr"><span>策略唯一视觉输入: 机载 BEV (8×8m)</span><span style="color:var(--accent)">5 Hz</span></div>
+  <canvas id="bev-canvas" width="64" height="64"></canvas>
+  <div id="bev-legend">
+    <span>🟩 可踩踏</span><span>🟥 障碍物</span><span>🟨 陡坎/悬空</span><span>⬛ 盲区</span>
+  </div>
+</div>
+
+<div id="controls-bar">
+  <button id="btn-play" class="primary" onclick="togglePlay()">⏸️ 暂停</button>
+  <select id="sel-speed" onchange="playRate=parseFloat(this.value)">
+    <option value="1">1× 实时原速</option>
+    <option value="4">4× 巡航倍速</option>
+    <option value="8" selected>8× 全程速览</option>
+    <option value="16">16× 极速</option>
+  </select>
+  <select id="sel-cam" onchange="camMode=this.value; updateFrame(curIdx, true)">
+    <option value="chase" selected>🎥 追尾跟拍视角</option>
+    <option value="fpv">🤖 机器人第一视角</option>
+    <option value="side">📐 侧前方观察视角</option>
+    <option value="overhead">🦅 高空俯视跟拍</option>
+    <option value="free">🕹️ 鼠标自由旋转视角</option>
+  </select>
+  <select id="sel-canopy" onchange="canopyMode=parseInt(this.value); syncSplatUniforms()">
+    <option value="0" selected>🌳 100% 原始树冠实景</option>
+    <option value="1">🔍 机身局部柔化透视树冠</option>
+  </select>
+  <input id="scrubber" type="range" min="0" max="100" value="0" step="1" oninput="playing=false; updatePlayBtn(); updateFrame(parseInt(this.value), true)" />
+  <button onclick="jumpStation(2)">起点台阶</button>
+  <button onclick="jumpStation(135)">林间弯道</button>
+  <button onclick="jumpStation(310)">窄桥陡坡</button>
+  <button onclick="jumpStation(520)">连续S弯</button>
+  <button onclick="jumpStation(705)">冲刺终点</button>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "/vendor/three.module.js"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from '/vendor/OrbitControls.js';
+
+THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
+
+const wrap = document.getElementById('canvas-wrap');
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setClearColor(0x0b0f19, 1);
+wrap.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.12, 8000);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+
+scene.add(new THREE.AmbientLight(0xffffff, 1.05));
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+dirLight.position.set(40, -60, 120);
+scene.add(dirLight);
+
+function createM1Robot() {
+  const grp = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.28, metalness: 0.25 });
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.03, 0.58, 0.30), bodyMat);
+  chassis.position.z = 0.27;
+  grp.add(chassis);
+
+  const edges = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(1.03, 0.58, 0.30)),
+    new THREE.LineBasicMaterial({ color: 0xffffff })
+  );
+  edges.position.z = 0.27;
+  grp.add(edges);
+
+  // 4 wheeled-legs
+  const wheelGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.08, 16);
+  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6 });
+  for (const [lx, ly] of [[0.36, 0.27], [0.36, -0.27], [-0.36, 0.27], [-0.36, -0.27]]) {
+    const w = new THREE.Mesh(wheelGeo, wheelMat);
+    w.position.set(lx, ly, 0.11);
+    grp.add(w);
+  }
+
+  // Front & rear dual LiDAR domes
+  const lidarGeo = new THREE.CylinderGeometry(0.065, 0.075, 0.10, 16);
+  lidarGeo.rotateX(Math.PI / 2);
+  const lidarMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3 });
+  const lFront = new THREE.Mesh(lidarGeo, lidarMat);
+  lFront.position.set(0.46, 0.0, 0.47);
+  grp.add(lFront);
+  const lRear = new THREE.Mesh(lidarGeo, lidarMat);
+  lRear.position.set(-0.45, -0.04, 0.50);
+  grp.add(lRear);
+
+  // Heading arrow
+  const coneGeo = new THREE.ConeGeometry(0.13, 0.32, 14);
+  coneGeo.rotateZ(-Math.PI / 2);
+  coneGeo.translate(0.72, 0, 0.27);
+  grp.add(new THREE.Mesh(coneGeo, new THREE.MeshBasicMaterial({ color: 0x34d399 })));
+  return grp;
+}
+
+const robot = createM1Robot();
+scene.add(robot);
+
+// Trail history ribbon (emerald glowing path behind robot) & full trajectory faint line
+let fullTrailLine = null;
+let pastTrailLine = null;
+let pastTrailGeom = null;
+
+// ---------------- 3DGS Shader & Worker ----------------
+const SPLAT_VS = `
+precision highp float;
+precision highp int;
+precision highp usampler2D;
+uniform mat4 viewMatrix;
+uniform mat4 projectionMatrix;
+uniform highp usampler2D uSplatTex;
+uniform vec2 uViewport;
+uniform int uCanopyMode;
+uniform float uCanopyCut;
+uniform vec2 uCutCenter;
+uniform float uCutRadius;
+uniform float uInvCovScale;
+uniform float uSplatScale;
+uniform float uBrightness;
+in vec3 position;
+in uint aSplatIndex;
+out vec4 vColor;
+out vec2 vCoord;
+void main() {
+  int texelIdx = int(aSplatIndex) * 2;
+  ivec2 uv0 = ivec2(texelIdx & 4095, texelIdx >> 12);
+  ivec2 uv1 = ivec2(uv0.x + 1, uv0.y);
+  uvec4 w0 = texelFetch(uSplatTex, uv0, 0);
+  uvec4 w1 = texelFetch(uSplatTex, uv1, 0);
+  vec3 center = vec3(uintBitsToFloat(w0.x), uintBitsToFloat(w0.y), uintBitsToFloat(w0.z));
+  float dz = uintBitsToFloat(w0.w);
+  float alphaScale = 1.0;
+  if (dz > uCanopyCut && uCanopyMode == 1 && uCutRadius > 0.5) {
+    float dXY = length(center.xy - uCutCenter);
+    float innerR = max(0.0, uCutRadius - 3.0);
+    if (dXY < innerR) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    alphaScale = smoothstep(innerR, uCutRadius + 2.0, dXY);
+  }
+  vec4 cam = viewMatrix * vec4(center, 1.0);
+  float tz = -cam.z;
+  if (tz <= 0.12) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  if (dz > 0.70 && tz < 1.85) {
+    alphaScale *= smoothstep(0.45, 1.85, tz);
+    if (alphaScale < 0.02) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  }
+  vec4 clip = projectionMatrix * cam;
+  vec2 ndc = clip.xy / clip.w;
+  if (abs(ndc.x) > 1.42 || abs(ndc.y) > 1.42) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  vec2 c01 = unpackHalf2x16(w1.x) * uInvCovScale;
+  vec2 c23 = unpackHalf2x16(w1.y) * uInvCovScale;
+  vec2 c45 = unpackHalf2x16(w1.z) * uInvCovScale;
+  float s2 = uSplatScale * uSplatScale;
+  mat3 cov3D = s2 * mat3(c01.x, c01.y, c23.x, c01.y, c23.y, c45.x, c23.x, c45.x, c45.y);
+  float fx = projectionMatrix[0][0] * 0.5 * uViewport.x;
+  float fy = projectionMatrix[1][1] * 0.5 * uViewport.y;
+  mat3 J = mat3(fx / tz, 0.0, 0.0, 0.0, fy / tz, 0.0, fx * cam.x / (tz * tz), fy * cam.y / (tz * tz), 0.0);
+  mat3 T = J * mat3(viewMatrix);
+  mat3 cov2D = T * cov3D * transpose(T);
+  float a = cov2D[0][0] + 0.3, b = cov2D[0][1], c = cov2D[1][1] + 0.3;
+  float mid = 0.5 * (a + c);
+  float disc = sqrt(max(0.01, mid * mid - (a * c - b * b)));
+  float l1 = mid + disc, l2 = max(0.1, mid - disc);
+  vec2 v1 = (abs(b) > 1e-5) ? normalize(vec2(b, l1 - a)) : ((a >= c) ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
+  vec2 v2 = vec2(-v1.y, v1.x);
+  vec2 axis1 = v1 * min(3.0 * sqrt(l1), 260.0);
+  vec2 axis2 = v2 * min(3.0 * sqrt(l2), 260.0);
+  uint packedRgba = w1.w;
+  vec4 rgba = vec4(float(packedRgba & 255u), float((packedRgba >> 8u) & 255u), float((packedRgba >> 16u) & 255u), float((packedRgba >> 24u) & 255u)) * (1.0 / 255.0);
+  float opacity = rgba.a * alphaScale;
+  if (opacity < (1.0 / 255.0)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  vColor = vec4(clamp(rgba.rgb * uBrightness, 0.0, 1.0), opacity);
+  vCoord = position.xy * 3.0;
+  vec2 screenOffset = (position.x * axis1 + position.y * axis2) * 2.0 / uViewport;
+  gl_Position = vec4(ndc + screenOffset, clip.z / clip.w, 1.0);
+}`;
+
+const SPLAT_FS = `
+precision highp float;
+in vec4 vColor;
+in vec2 vCoord;
+out vec4 fragColor;
+void main() {
+  float r2 = dot(vCoord, vCoord);
+  if (r2 > 9.0) discard;
+  float alpha = vColor.a * exp(-0.5 * r2);
+  if (alpha < (1.0 / 255.0)) discard;
+  fragColor = vec4(vColor.rgb * alpha, alpha);
+}`;
+
+const splatGroup = new THREE.Group();
+scene.add(splatGroup);
+const splatMeshes = new Map();
+const loadingTiles = new Set();
+let gsManifest = null;
+let workerBusy = false;
+let sortPending = false;
+let sortSeq = 0;
+let sortWaiters = [];
+window.canopyMode = 0;
+const cutCenter = new THREE.Vector2(0, 0);
+const projViewMat = new THREE.Matrix4();
+
+const splatWorker = new Worker('/splat_worker.js?v=roll2');
+splatWorker.onmessage = (ev) => {
+  if (ev.data.type === 'sorted') {
+    workerBusy = false;
+    for (const r of ev.data.results) {
+      const entry = splatMeshes.get(r.key);
+      if (!entry) continue;
+      entry.attr.array.set(r.indices);
+      entry.attr.clearUpdateRanges();
+      if (r.count > 0) {
+        entry.attr.addUpdateRange(0, r.count);
+      }
+      entry.attr.needsUpdate = true;
+      entry.mesh.geometry.instanceCount = r.count;
+    }
+    if (sortPending) {
+      sortPending = false;
+      dispatchSort();
+    } else {
+      const waiters = sortWaiters;
+      sortWaiters = [];
+      for (const w of waiters) w();
+    }
+  }
+};
+
+window.syncSplatUniforms = () => {
+  const dpr = renderer.getPixelRatio();
+  for (const [k, entry] of splatMeshes.entries()) {
+    const u = entry.mesh.material.uniforms;
+    u.uViewport.value.set(window.innerWidth * dpr, window.innerHeight * dpr);
+    u.uCanopyMode.value = k === 'env' ? 0 : window.canopyMode;
+    u.uCutCenter.value.copy(cutCenter);
+    u.uCutRadius.value = (k === 'env' || window.canopyMode === 0) ? 0.0 : 11.5;
+  }
+};
+
+function addSplatMesh(key, buf, count, covScale, meta = null) {
+  const rows = Math.max(1, Math.ceil(count / 2048));
+  const paddedU32 = new Uint32Array(rows * 4096 * 4);
+  paddedU32.set(new Uint32Array(buf, 0, count * 8));
+  const srcF32 = new Float32Array(buf, 0, count * 8);
+  const posDz = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) {
+    posDz[i * 4] = srcF32[i * 8];
+    posDz[i * 4 + 1] = srcF32[i * 8 + 1];
+    posDz[i * 4 + 2] = srcF32[i * 8 + 2];
+    posDz[i * 4 + 3] = srcF32[i * 8 + 3];
+  }
+  const tex = new THREE.DataTexture(paddedU32, 4096, rows, THREE.RGBAIntegerFormat, THREE.UnsignedIntType);
+  tex.internalFormat = 'RGBA32UI';
+  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+
+  const geom = new THREE.InstancedBufferGeometry();
+  geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
+  geom.setIndex([0, 1, 2, 0, 2, 3]);
+  const idxAttr = new THREE.InstancedBufferAttribute(new Uint32Array(count), 1);
+  idxAttr.gpuType = THREE.IntType;
+  idxAttr.setUsage(THREE.DynamicDrawUsage);
+  geom.setAttribute('aSplatIndex', idxAttr);
+  geom.instanceCount = 0;
+
+  const dpr = renderer.getPixelRatio();
+  const mat = new THREE.RawShaderMaterial({
+    glslVersion: THREE.GLSL3,
+    vertexShader: SPLAT_VS,
+    fragmentShader: SPLAT_FS,
+    uniforms: {
+      uSplatTex: { value: tex },
+      uViewport: { value: new THREE.Vector2(window.innerWidth * dpr, window.innerHeight * dpr) },
+      uCanopyMode: { value: key === 'env' ? 0 : window.canopyMode },
+      uCanopyCut: { value: 2.20 },
+      uCutCenter: { value: cutCenter.clone() },
+      uCutRadius: { value: (key === 'env' || window.canopyMode === 0) ? 0.0 : 11.5 },
+      uInvCovScale: { value: 1.0 / covScale },
+      uSplatScale: { value: 1.0 },
+      uBrightness: { value: 1.12 },
+    },
+    transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
+  });
+  const mesh = new THREE.Mesh(geom, mat);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = key === 'env' ? 5 : (key === 'overview' ? 10 : 20);
+  splatGroup.add(mesh);
+  splatMeshes.set(key, { key, mesh, attr: idxAttr, count, meta });
+  splatWorker.postMessage({
+    type: 'register', key, posDz,
+    tileRanges: key === 'overview' && gsManifest ? gsManifest.overview.tile_ranges : null,
+  }, [posDz.buffer]);
+}
+
+async function ensureTile(tid) {
+  const key = `tile_${String(tid).padStart(2, '0')}`;
+  if (splatMeshes.has(key) || loadingTiles.has(key) || !gsManifest) return;
+  const meta = gsManifest.tiles[tid];
+  if (!meta) return;
+  loadingTiles.add(key);
+  try {
+    const buf = await fetch(`/3dgs/${meta.file}`).then(r => r.arrayBuffer());
+    addSplatMesh(key, buf, meta.count, gsManifest.cov_scale || 256.0, meta);
+  } finally {
+    loadingTiles.delete(key);
+  }
+}
+
+function chooseHdTiles(px, py, pz) {
+  if (!gsManifest) return [];
+  const scored = gsManifest.tiles.map(t => ({
+    id: t.id,
+    d: Math.hypot(t.center[0] - px, t.center[1] - py, (t.center[2] - pz) * 0.4),
+  })).sort((a, b) => a.d - b.d);
+  const near = scored.filter(s => s.d < 85);
+  for (const s of near.slice(0, 3)) ensureTile(s.id);
+  return near.slice(0, 2).map(s => s.id).filter(id => splatMeshes.has(`tile_${String(id).padStart(2, '0')}`));
+}
+
+function dispatchSort() {
+  if (!splatMeshes.has('overview')) return;
+  if (workerBusy) { sortPending = true; return; }
+  camera.updateMatrixWorld();
+  camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+  projViewMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  window.syncSplatUniforms();
+  const active = chooseHdTiles(controls.target.x, controls.target.y, controls.target.z);
+  const m = camera.matrixWorldInverse.elements;
+  const r0 = m[2], r1 = m[6], r2 = m[10], r3 = m[14];
+
+  for (const [k, entry] of splatMeshes.entries()) {
+    if (k === 'env') {
+      entry.mesh.visible = true;
+      entry.mesh.renderOrder = 5;
+    } else if (k === 'overview') {
+      entry.mesh.visible = true;
+      entry.mesh.renderOrder = 10;
+    } else if (k.startsWith('tile_')) {
+      const tid = entry.meta ? entry.meta.id : parseInt(k.slice(5), 10);
+      const isAct = active.includes(tid);
+      entry.mesh.visible = isAct;
+      if (isAct && entry.meta && entry.meta.center) {
+        const c = entry.meta.center;
+        const depth = -(r0 * c[0] + r1 * c[1] + r2 * c[2] + r3);
+        entry.mesh.renderOrder = 30 - Math.round(depth * 0.1);
+      } else if (!isAct) {
+        entry.mesh.geometry.instanceCount = 0;
+      }
+    }
+  }
+
+  const jobs = [];
+  if (splatMeshes.has('env')) {
+    jobs.push({ key: 'env', maxDist: 6800.0, frustum: false, ignoreCanopy: true });
+  }
+  jobs.push({ key: 'overview', excludeTiles: active, maxDist: 2200.0, frustum: true });
+  for (const tid of active) {
+    jobs.push({ key: `tile_${String(tid).padStart(2, '0')}`, maxDist: 450.0, frustum: true });
+  }
+
+  workerBusy = true;
+  splatWorker.postMessage({
+    type: 'sort',
+    seq: ++sortSeq,
+    viewRow2: [r0, r1, r2, r3],
+    projView: Array.from(projViewMat.elements),
+    globalCanopyCut: 1e9,
+    maxDist: 2200.0,
+    jobs,
+  });
+}
+
+// ---------------- Rollout Data & Rendering ----------------
+let meta = null;
+let poseF32 = null; // [T, 8]: x, y, z, yaw, cam_yaw, s, speed, fail
+let bevU8 = null;   // [T, 64, 64, 4] or [T, 64, 64, 6]
+let T = 0;
+window.curIdx = 0;
+window.playing = true;
+window.playRate = 8.0;
+window.camMode = 'chase';
+let accumSteps = 0;
+
+const bevCanvas = document.getElementById('bev-canvas');
+const bevCtx = bevCanvas.getContext('2d');
+const bevImgData = bevCtx.createImageData(64, 64);
+
+const miniCanvas = document.getElementById('minimap-canvas');
+const miniCtx = miniCanvas.getContext('2d');
+const orthoImg = new Image();
+let orthoLoaded = false;
+orthoImg.onload = () => { orthoLoaded = true; drawMinimap(window.curIdx); };
+orthoImg.src = '/3dgs/full_3dgs_ortho.png';
+
+function drawBev(idx) {
+  if (!bevU8 || !meta) return;
+  const ch = meta.bev_channels;
+  const base = idx * 64 * 64 * ch;
+  const out = bevImgData.data;
+  for (let r = 0; r < 64; r++) {
+    for (let c = 0; c < 64; c++) {
+      // Forward up, left on left (flip both axes matching render_rollout.py)
+      const sr = 63 - r;
+      const sc = 63 - c;
+      const si = base + (sr * 64 + sc) * ch;
+      const obs = (bevU8[si + 1] / 255.0) * 2.0;
+      const sup = bevU8[si + 2] > 127;
+      const unk = bevU8[si + 3] > 127;
+      const di = (r * 64 + c) * 4;
+      if (unk) {
+        out[di] = 45; out[di + 1] = 52; out[di + 2] = 66; out[di + 3] = 255;
+      } else if (obs > 0.30) {
+        out[di] = 239; out[di + 1] = 68; out[di + 2] = 68; out[di + 3] = 255;
+      } else if (sup) {
+        out[di] = 52; out[di + 1] = 211; out[di + 2] = 153; out[di + 3] = 255;
+      } else {
+        out[di] = 245; out[di + 1] = 188; out[di + 2] = 66; out[di + 3] = 255;
+      }
+    }
+  }
+  bevCtx.putImageData(bevImgData, 0, 0);
+  // Draw M1 footprint box at 2m from rear edge
+  bevCtx.strokeStyle = '#ffffff';
+  bevCtx.lineWidth = 1.5;
+  bevCtx.strokeRect(32 - 2.3, 64 - 16 - 4.1, 4.6, 8.2);
+}
+
+function getMiniBounds() {
+  if (gsManifest && gsManifest.ortho_bounds && gsManifest.ortho_bounds.origin) {
+    return { x0: gsManifest.ortho_bounds.origin[0], y0: gsManifest.ortho_bounds.origin[1], w: gsManifest.ortho_bounds.span, h: gsManifest.ortho_bounds.span };
+  }
+  return { x0: -280.0, y0: -95.0, w: 380.0, h: 380.0 };
+}
+
+function worldToMini(x, y) {
+  const b = getMiniBounds();
+  const u = (x - b.x0) / b.w;
+  const v = 1.0 - (y - b.y0) / b.h;
+  return [u * miniCanvas.width, v * miniCanvas.height];
+}
+
+function drawMinimap(idx) {
+  miniCtx.fillStyle = '#0b0f19';
+  miniCtx.fillRect(0, 0, miniCanvas.width, miniCanvas.height);
+  if (orthoLoaded) miniCtx.drawImage(orthoImg, 0, 0, miniCanvas.width, miniCanvas.height);
+  if (!poseF32 || T < 2) return;
+
+  // Full path faint
+  miniCtx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+  miniCtx.lineWidth = 2.0;
+  miniCtx.beginPath();
+  for (let i = 0; i < T; i += 6) {
+    const [mx, my] = worldToMini(poseF32[i * 8], poseF32[i * 8 + 1]);
+    if (i === 0) miniCtx.moveTo(mx, my); else miniCtx.lineTo(mx, my);
+  }
+  miniCtx.stroke();
+
+  // Driven path bright emerald
+  miniCtx.strokeStyle = '#34d399';
+  miniCtx.lineWidth = 3.2;
+  miniCtx.beginPath();
+  for (let i = 0; i <= idx; i += 4) {
+    const [mx, my] = worldToMini(poseF32[i * 8], poseF32[i * 8 + 1]);
+    if (i === 0) miniCtx.moveTo(mx, my); else miniCtx.lineTo(mx, my);
+  }
+  miniCtx.stroke();
+
+  const [rx, ry] = worldToMini(poseF32[idx * 8], poseF32[idx * 8 + 1]);
+  miniCtx.fillStyle = '#38bdf8';
+  miniCtx.beginPath();
+  miniCtx.arc(rx, ry, 6, 0, Math.PI * 2);
+  miniCtx.fill();
+  miniCtx.strokeStyle = '#fff';
+  miniCtx.lineWidth = 2;
+  miniCtx.stroke();
+}
+
+window.updateFrame = (idx, forceCam = false) => {
+  if (!poseF32 || T === 0) return;
+  idx = Math.max(0, Math.min(T - 1, idx));
+  window.curIdx = idx;
+  document.getElementById('scrubber').value = idx;
+
+  const o = idx * 8;
+  const x = poseF32[o], y = poseF32[o + 1], z = poseF32[o + 2];
+  const yaw = poseF32[o + 3], cyaw = poseF32[o + 4];
+  const st = poseF32[o + 5], spd = poseF32[o + 6];
+
+  robot.position.set(x, y, z);
+  robot.rotation.z = yaw;
+  cutCenter.set(x, y);
+
+  if (pastTrailGeom) {
+    pastTrailGeom.setDrawRange(0, Math.max(2, idx + 1));
+  }
+
+  const fx = Math.cos(cyaw), fy = Math.sin(cyaw);
+  if (window.camMode === 'chase') {
+    let bx = 0, by = 0, bz = 0, bn = 0;
+    let j = idx;
+    while (j > 0 && Math.hypot(poseF32[j * 8] - x, poseF32[j * 8 + 1] - y) < 2.2) j--;
+    for (let k = Math.max(0, j - 6); k <= Math.min(idx, j + 4); k++) {
+      bx += poseF32[k * 8]; by += poseF32[k * 8 + 1]; bz += poseF32[k * 8 + 2]; bn++;
+    }
+    bx /= bn; by /= bn; bz /= bn;
+    const distBack = Math.hypot(x - bx, y - by);
+    if (distBack < 2.4) {
+      const extra = 2.6 - distBack;
+      bx -= fx * extra;
+      by -= fy * extra;
+    }
+    let ax = 0, ay = 0, az = 0, an = 0;
+    let mIdx = idx;
+    while (mIdx < T - 1 && Math.hypot(poseF32[mIdx * 8] - x, poseF32[mIdx * 8 + 1] - y) < 2.8) mIdx++;
+    for (let k = Math.max(idx, mIdx - 4); k <= Math.min(T - 1, mIdx + 6); k++) {
+      ax += poseF32[k * 8]; ay += poseF32[k * 8 + 1]; az += poseF32[k * 8 + 2]; an++;
+    }
+    ax /= an; ay /= an; az /= an;
+    controls.target.set(0.55 * ax + 0.45 * (x + fx * 2.8), 0.55 * ay + 0.45 * (y + fy * 2.8), 0.5 * (az + z) + 0.52);
+    camera.position.set(bx, by, Math.max(z + 1.48, bz + 1.42));
+  } else if (window.camMode === 'fpv') {
+    controls.target.set(x + fx * 6.5, y + fy * 6.5, z + 0.55);
+    camera.position.set(x - fx * 0.4, y - fy * 0.4, z + 1.05);
+  } else if (window.camMode === 'side') {
+    const nx = -fy, ny = fx;
+    controls.target.set(x + fx * 1.2, y + fy * 1.2, z + 0.45);
+    camera.position.set(x + fx * 4.2 + nx * 4.0, y + fy * 4.2 + ny * 4.0, z + 2.8);
+  } else if (window.camMode === 'overhead') {
+    controls.target.set(x, y, z);
+    camera.position.set(x - fx * 2.5, y - fy * 2.5, z + 20.0);
+  }
+  if (window.camMode !== 'free' || forceCam) controls.update();
+
+  document.getElementById('m-station').textContent = `${st.toFixed(1)} / 721.4 m`;
+  document.getElementById('m-speed').textContent = `${spd.toFixed(2)} m/s`;
+  document.getElementById('m-assist').textContent = `${Math.round(poseF32[o + 7])} 次`;
+  document.getElementById('m-time').textContent = `${(idx * 0.2).toFixed(1)} s`;
+  document.getElementById('m-pct').textContent = `${Math.min(100, (st / 721.429) * 100).toFixed(1)}%`;
+
+  drawBev(idx);
+  drawMinimap(idx);
+  dispatchSort();
+};
+
+window.togglePlay = () => {
+  window.playing = !window.playing;
+  updatePlayBtn();
+};
+window.updatePlayBtn = () => {
+  document.getElementById('btn-play').textContent = window.playing ? '⏸️ 暂停' : '▶️ 播放';
+};
+window.jumpStation = (sTarget) => {
+  if (!poseF32) return;
+  let best = 0, bestDiff = 1e9;
+  for (let i = 0; i < T; i++) {
+    const d = Math.abs(poseF32[i * 8 + 5] - sTarget);
+    if (d < bestDiff) { bestDiff = d; best = i; }
+  }
+  window.updateFrame(best, true);
+};
+
+miniCanvas.addEventListener('click', (ev) => {
+  if (!poseF32) return;
+  const rect = miniCanvas.getBoundingClientRect();
+  const u = (ev.clientX - rect.left) / rect.width;
+  const v = (ev.clientY - rect.top) / rect.height;
+  const b = getMiniBounds();
+  const wx = b.x0 + u * b.w;
+  const wy = b.y0 + (1.0 - v) * b.h;
+  let best = 0, bestD = 1e9;
+  for (let i = 0; i < T; i++) {
+    const d = Math.hypot(poseF32[i * 8] - wx, poseF32[i * 8 + 1] - wy);
+    if (d < bestD) { bestD = d; best = i; }
+  }
+  window.updateFrame(best, true);
+});
+
+const compCanvas = document.createElement('canvas');
+compCanvas.width = 1280;
+compCanvas.height = 720;
+const compCtx = compCanvas.getContext('2d');
+
+// Expose deterministic frame render API for headless Chrome MP4 video export!
+window.seekAndRenderSync = async (idx) => {
+  window.playing = false;
+  const o = idx * 8;
+  const x = poseF32[o], y = poseF32[o + 1], z = poseF32[o + 2];
+  const st = poseF32[o + 5], spd = poseF32[o + 6];
+  if (gsManifest) {
+    const scored = gsManifest.tiles.map(t => ({
+      id: t.id,
+      d: Math.hypot(t.center[0] - x, t.center[1] - y, (t.center[2] - z) * 0.4),
+    })).sort((a, b) => a.d - b.d);
+    for (const s of scored.filter(t => t.d < 85).slice(0, 2)) {
+      await ensureTile(s.id);
+    }
+  }
+  await new Promise((resolve) => {
+    let done = false;
+    const finish = () => { if (!done) { done = true; resolve(); } };
+    sortWaiters.push(finish);
+    window.updateFrame(idx, true);
+    if (!workerBusy && !sortPending) finish();
+    else setTimeout(finish, 400);
+  });
+  renderer.render(scene, camera);
+
+  // Composite 3DGS + HUD + Minimap + Onboard BEV onto 1280x720 frame
+  compCtx.drawImage(renderer.domElement, 0, 0, 1280, 720);
+
+  // Top telemetry banner
+  compCtx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+  compCtx.fillRect(16, 14, 1248, 54);
+  compCtx.strokeStyle = 'rgba(148, 163, 184, 0.30)';
+  compCtx.lineWidth = 1;
+  compCtx.strokeRect(16, 14, 1248, 54);
+
+  compCtx.fillStyle = '#f8fafc';
+  compCtx.font = 'bold 16px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  compCtx.fillText('ATEC v9 真实 3DGS 赛道 — DreamerV3 零路线特权 (R11) 实景推理', 30, 38);
+  compCtx.fillStyle = '#34d399';
+  compCtx.font = '600 12.5px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  compCtx.fillText('✓ 2.0m → 721.43m 全程 719.4 米连续零失误直达终点 · 仅机载双雷达 BEV + 轮腿里程计 (无路线/无全局定位)', 30, 58);
+
+  compCtx.textAlign = 'right';
+  compCtx.fillStyle = '#94a3b8';
+  compCtx.font = '11px -apple-system, sans-serif';
+  compCtx.fillText('桩号进度', 935, 33);
+  compCtx.fillText('实时速度', 1055, 33);
+  compCtx.fillText('人工协助', 1155, 33);
+  compCtx.fillText('仿真用时', 1248, 33);
+
+  compCtx.font = 'bold 17px -apple-system, monospace';
+  compCtx.fillStyle = '#f8fafc';
+  compCtx.fillText(`${st.toFixed(1)} / 721.4m`, 935, 55);
+  compCtx.fillStyle = '#38bdf8';
+  compCtx.fillText(`${spd.toFixed(2)} m/s`, 1055, 55);
+  compCtx.fillStyle = '#34d399';
+  compCtx.fillText(`${Math.round(poseF32[o + 7])} 次`, 1155, 55);
+  compCtx.fillStyle = '#f8fafc';
+  compCtx.fillText(`${(idx * 0.2).toFixed(1)} s`, 1248, 55);
+  compCtx.textAlign = 'left';
+
+  // Progress bar along bottom of banner
+  compCtx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+  compCtx.fillRect(16, 65, 1248, 3);
+  compCtx.fillStyle = '#34d399';
+  compCtx.fillRect(16, 65, Math.min(1248, 1248 * (st / 721.429)), 3);
+
+  // Bottom-left Full-Park 3DGS Ortho Minimap
+  compCtx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+  compCtx.fillRect(16, 484, 220, 220);
+  compCtx.strokeRect(16, 484, 220, 220);
+  compCtx.fillStyle = '#cbd5e1';
+  compCtx.font = '600 11.5px -apple-system, "PingFang SC", sans-serif';
+  compCtx.fillText(`全园 3DGS 轨迹 (${Math.min(100, (st / 721.429) * 100).toFixed(1)}%)`, 24, 501);
+  compCtx.drawImage(miniCanvas, 24, 507, 204, 190);
+
+  // Bottom-right Policy Input BEV (8x8m)
+  compCtx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+  compCtx.fillRect(1044, 484, 220, 220);
+  compCtx.strokeRect(1044, 484, 220, 220);
+  compCtx.fillStyle = '#cbd5e1';
+  compCtx.fillText('策略唯一视觉输入: 机载 BEV (8×8m)', 1052, 501);
+  compCtx.imageSmoothingEnabled = false;
+  compCtx.drawImage(bevCanvas, 1052, 507, 204, 190);
+  compCtx.imageSmoothingEnabled = true;
+
+  return compCanvas.toDataURL('image/jpeg', 0.90);
+};
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  window.syncSplatUniforms();
+});
+
+let prevNow = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.05, (now - prevNow) * 0.001);
+  prevNow = now;
+  if (window.playing && T > 0) {
+    accumSteps += dt * 5.0 * window.playRate; // 5 Hz control steps
+    if (accumSteps >= 1.0) {
+      const adv = Math.floor(accumSteps);
+      accumSteps -= adv;
+      const next = window.curIdx + adv;
+      if (next >= T - 1) {
+        window.updateFrame(T - 1);
+        window.playing = false;
+        window.updatePlayBtn();
+      } else {
+        window.updateFrame(next);
+      }
+    }
+  }
+  if (window.camMode === 'free') controls.update();
+  renderer.render(scene, camera);
+}
+
+async function boot() {
+  requestAnimationFrame(loop);
+  gsManifest = await fetch('/3dgs/manifest_3dgs.json').then(r => r.json());
+  if (gsManifest.env) {
+    const envBuf = await fetch(`/3dgs/${gsManifest.env.file}`).then(r => r.arrayBuffer());
+    addSplatMesh('env', envBuf, gsManifest.env.count, gsManifest.env.cov_scale || 1.0);
+  }
+  const ovBuf = await fetch(`/3dgs/${gsManifest.overview.file}`).then(r => r.arrayBuffer());
+  addSplatMesh('overview', ovBuf, gsManifest.overview.count, gsManifest.cov_scale || 256.0);
+
+  meta = await fetch('/rollout/meta.json').then(r => r.json());
+  const [poseBuf, bevBuf] = await Promise.all([
+    fetch('/rollout/poses.bin').then(r => r.arrayBuffer()),
+    fetch('/rollout/bev.bin').then(r => r.arrayBuffer()),
+  ]);
+  poseF32 = new Float32Array(poseBuf);
+  bevU8 = new Uint8Array(bevBuf);
+  T = meta.steps;
+  document.getElementById('scrubber').max = T - 1;
+  document.getElementById('m-assist').textContent = `${meta.assists} 次`;
+
+  // Build 3D trajectory lines
+  const pts = new Float32Array(T * 3);
+  for (let i = 0; i < T; i++) {
+    pts[i * 3] = poseF32[i * 8];
+    pts[i * 3 + 1] = poseF32[i * 8 + 1];
+    pts[i * 3 + 2] = poseF32[i * 8 + 2] + 0.08;
+  }
+  const fullGeom = new THREE.BufferGeometry();
+  fullGeom.setAttribute('position', new THREE.BufferAttribute(pts, 3));
+  fullTrailLine = new THREE.Line(fullGeom, new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.35 }));
+  scene.add(fullTrailLine);
+
+  pastTrailGeom = new THREE.BufferGeometry();
+  pastTrailGeom.setAttribute('position', new THREE.BufferAttribute(pts, 3));
+  pastTrailLine = new THREE.Line(pastTrailGeom, new THREE.LineBasicMaterial({ color: 0x34d399, linewidth: 2 }));
+  scene.add(pastTrailLine);
+
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('headless') === '1') {
+    window.playing = false;
+    window.updatePlayBtn();
+  }
+  await ensureTile(0);
+  window.updateFrame(0, true);
+  document.getElementById('sub-status').textContent =
+    `模型: r11_v9_custom2_a100_90m/best.pkl (size100m, 56,147 updates) · 实测里程 ${meta.final_station.toFixed(2)}m · 平均速度 ${meta.mean_speed.toFixed(2)} m/s · 全程 ${meta.assists} 次协助`;
+  window.__ROLLOUT_READY__ = true;
+}
+
+boot();
+</script>
+</body>
+</html>

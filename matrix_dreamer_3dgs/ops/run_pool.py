@@ -14,18 +14,21 @@ WINDOW_WEIGHTS = [
     1.2, 1.0, 1.0, 1.3, 1.4, 1.6, 2.2,
 ]
 
-# v5 focused recovery curriculum (v4/v4.1 evals: 9-539m clean; failures left at 0-9m, 539m, 650-722m)
+# v6 focused recovery curriculum on the user-edited route (stations from data_v6/station_map.json; names keep the
+# old-route metres). v5 at focus 0.75 forgot the clean 297m segment, so stable segments keep some weight.
 # (name, slot, s_lo, s_hi, weight)
 FAILURE_ZONES = [
-    ("start_plaza_near", 0, 0.75, 12.0, 0.25),
-    ("start_plaza_far", 0, 12.0, 24.0, 0.05),
-    ("flip_179m", 2, 168.0, 190.0, 0.06),
-    ("stuck_247m", 4, 238.0, 254.0, 0.04),
-    ("rev_394m", 7, 386.0, 404.0, 0.04),
-    ("off_539m", 10, 528.0, 548.0, 0.14),
-    ("stuck_693m", 12, 640.0, 698.0, 0.12),
-    ("stuck_693m_w13", 13, 683.0, 697.0, 0.06),
-    ("finish_708m", 13, 695.0, 721.0, 0.24),
+    ("start_plaza_near", 0, 0.15, 11.3, 0.20),  # old 0.75-12m
+    ("start_plaza_far", 0, 11.3, 23.2, 0.05),  # old 12-24m
+    ("flip_179m", 2, 167.0, 189.0, 0.06),  # old 168-190m
+    ("tight_turn_190m", 3, 185.0, 196.9, 0.05),  # old 186-198m, edited tight turn
+    ("stuck_247m", 4, 236.8, 252.8, 0.05),  # old 238-254m
+    ("flip_297m", 4, 283.8, 297.8, 0.05),  # old 285-299m, v5 regression
+    ("rev_394m", 7, 384.7, 402.7, 0.05),  # old 386-404m
+    ("off_539m", 10, 527.0, 546.0, 0.10),  # old 528-548m
+    ("stuck_693m", 12, 637.6, 695.7, 0.14),  # old 640-698m, incl. edited tight turn at ~671m
+    ("stuck_693m_w13", 13, 680.7, 694.7, 0.05),  # old 683-697m
+    ("finish_708m", 13, 692.7, 718.0, 0.20),  # old 695-721m
 ]
 
 

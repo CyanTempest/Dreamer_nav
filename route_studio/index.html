@@ -1,0 +1,2491 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ATEC v9 3DGS 路线工作台 · 无特权多路线 RL 训练</title>
+<script type="importmap">
+{
+  "imports": {
+    "three": "/vendor/three.module.js"
+  }
+}
+</script>
+<style>
+  :root {
+    --bg: #0b0f15;
+    --panel: #141b25;
+    --panel2: #1c2635;
+    --border: #2c3a4f;
+    --text: #e6edf3;
+    --muted: #8d9db6;
+    --accent: #38bdf8;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --purple: #c084fc;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    overflow: hidden;
+    user-select: none;
+  }
+  #sidebar {
+    width: 386px;
+    min-width: 386px;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    z-index: 20;
+  }
+  .header {
+    padding: 13px 15px;
+    border-bottom: 1px solid var(--border);
+    background: #10161f;
+  }
+  .header h1 {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .badge-3dgs {
+    font-size: 10.5px;
+    background: linear-gradient(135deg, #0284c7, #059669);
+    color: #fff;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-weight: 700;
+  }
+  .header p { font-size: 11.5px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
+  .toolbar {
+    padding: 9px 13px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  button {
+    background: var(--panel2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5.5px 9.5px;
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.12s ease;
+  }
+  button:hover { border-color: var(--accent); background: #243246; }
+  button.primary {
+    background: #0284c7;
+    border-color: #38bdf8;
+    color: #fff;
+    font-weight: 600;
+  }
+  button.primary:hover { background: #0369a1; }
+  button.active-mode {
+    background: #059669;
+    border-color: #34d399;
+    color: #fff;
+    font-weight: 600;
+  }
+  button.danger:hover { border-color: var(--red); color: var(--red); }
+  #route-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .route-card {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 11px;
+    cursor: pointer;
+    transition: border-color 0.12s;
+  }
+  .route-card.selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+  }
+  .route-top {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .route-name-input {
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    flex: 1;
+    padding: 2px 4px;
+    border-radius: 4px;
+  }
+  .route-name-input:focus {
+    outline: none;
+    border-color: var(--accent);
+    background: #101722;
+  }
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 5px;
+    margin-top: 7px;
+    font-size: 11px;
+    background: #121923;
+    padding: 5.5px 7px;
+    border-radius: 6px;
+  }
+  .stat-item span { display: block; color: var(--muted); font-size: 10px; }
+  .stat-item b { font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .weight-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 7px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .weight-row input[type="range"] { flex: 1; accent-color: var(--accent); }
+  .card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 7px;
+  }
+  .card-actions button { padding: 4px 7.5px; font-size: 11px; }
+  .footer {
+    padding: 11px 13px;
+    border-top: 1px solid var(--border);
+    background: #10161f;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .conflict-box {
+    background: rgba(192, 132, 252, 0.14);
+    border: 1px solid var(--purple);
+    color: #e9d5ff;
+    padding: 6px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    line-height: 1.4;
+    display: none;
+  }
+  .status-bar {
+    font-size: 11.5px;
+    color: var(--muted);
+    min-height: 16px;
+    line-height: 1.35;
+  }
+
+  /* Main 3D Viewport */
+  #main {
+    flex: 1;
+    position: relative;
+    background: radial-gradient(circle at 50% 35%, #162231 0%, #090d13 100%);
+    overflow: hidden;
+  }
+  #gl-container {
+    width: 100%;
+    height: 100%;
+  }
+  #gl-container canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .top-overlay {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    pointer-events: none;
+    z-index: 12;
+  }
+  .top-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .pill-group {
+    background: rgba(16, 22, 31, 0.88);
+    backdrop-filter: blur(10px);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 10px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    pointer-events: auto;
+    flex-wrap: wrap;
+    font-size: 11.5px;
+  }
+  .pill-group label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    color: var(--text);
+  }
+  .slider-ctrl {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .slider-ctrl input[type="range"] {
+    width: 82px;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .slider-ctrl b {
+    color: var(--text);
+    min-width: 34px;
+    font-size: 11px;
+  }
+
+  /* Scrubber Bar */
+  .scrubber-bar {
+    background: rgba(16, 22, 31, 0.90);
+    backdrop-filter: blur(10px);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 11px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    pointer-events: auto;
+    font-size: 11.5px;
+  }
+  .scrubber-bar input[type="range"] {
+    flex: 1;
+    accent-color: var(--green);
+    cursor: pointer;
+  }
+  .quick-jumps {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .quick-jumps button {
+    padding: 3px 7px;
+    font-size: 10.5px;
+    background: #1a2433;
+  }
+
+  .bottom-overlay {
+    position: absolute;
+    bottom: 10px;
+    left: 10px;
+    right: 232px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    pointer-events: none;
+    z-index: 12;
+  }
+  .hud-box {
+    background: rgba(16, 22, 31, 0.90);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 11px;
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+    line-height: 1.45;
+    width: fit-content;
+    max-width: 100%;
+  }
+  .help-tip { color: var(--muted); font-size: 11px; }
+
+  /* Corner 2D Minimap */
+  #minimap-wrap {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    width: 212px;
+    height: 212px;
+    background: rgba(14, 19, 28, 0.92);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    overflow: hidden;
+    z-index: 14;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  }
+  #minimap {
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+    display: block;
+  }
+  .minimap-title {
+    position: absolute;
+    top: 5px;
+    left: 7px;
+    font-size: 10px;
+    color: var(--muted);
+    background: rgba(11, 15, 21, 0.75);
+    padding: 1px 5px;
+    border-radius: 4px;
+    pointer-events: none;
+  }
+
+  /* Loading Banner */
+  #tile-badge {
+    font-size: 11px;
+    color: var(--green);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Slice Modal */
+  #slice-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.65);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+  }
+  .modal-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px;
+    width: 340px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .modal-card h3 { font-size: 14px; }
+  .field-row { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  .field-row input {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 13px;
+  }
+</style>
+</head>
+<body>
+
+<aside id="sidebar">
+  <div class="header">
+    <h1>ATEC v9 路线工作台 <span class="badge-3dgs">完整全场景 3DGS</span></h1>
+    <p>100% 无裁剪全场景 3D 高斯实景（含山体/园区/建筑/远景）· 零路线特权（<code>R11</code>）多路线 RL</p>
+  </div>
+
+  <div class="toolbar">
+    <button id="btn-draw" onclick="toggleDrawMode()">✏️ 3D 踩点画路线</button>
+    <button onclick="alignOfficialEndpoints()" title="将正/反向路线首尾对齐到官方 0m 起点与 721.4m 终点之外，并放宽 5m 处内角余量">🏁 对齐官方起终点</button>
+    <button onclick="cloneSelected(false)">📄 复制</button>
+    <button onclick="cloneSelected(true)">🔄 生成反向</button>
+    <button onclick="undoEdit()">↩️ 撤销</button>
+    <button class="danger" onclick="resetPresets()">重置预设</button>
+  </div>
+
+  <div id="route-list"></div>
+
+  <div class="footer">
+    <div id="conflict-box" class="conflict-box"></div>
+    <button class="primary" style="padding: 9px 12px; font-size: 13px;" onclick="exportAndSync()">
+      💾 保存并同步训练路线包 (Server + Colab)
+    </button>
+    <div id="status-bar" class="status-bar">正在初始化完整全场景 3DGS 实景引擎...</div>
+  </div>
+</aside>
+
+<main id="main">
+  <div id="gl-container"></div>
+
+  <div class="top-overlay">
+    <div class="top-row">
+      <div class="pill-group">
+        <div class="slider-ctrl" title="选择树冠显示方式：局部透视会保留全图完整3DGS树林建筑，仅在近景焦点处柔和拨开挡路树枝">
+          <span>🌳 树冠模式</span>
+          <select id="sel-canopy-mode" style="background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:5px;padding:3px 6px;font-size:11px;">
+            <option value="local" selected>🔍 局部透视镜 (全图完整)</option>
+            <option value="off">🌳 100% 原始全貌 (不剖切)</option>
+            <option value="global">✂️ 全局削顶剖切</option>
+          </select>
+        </div>
+        <div class="slider-ctrl" id="wrap-canopy-h" title="局部透视或全局剖切的高度阈值">
+          <span>高度</span>
+          <input type="range" id="rng-canopy" min="0.9" max="5.0" step="0.05" value="2.20" />
+          <b id="lbl-canopy">2.20m</b>
+        </div>
+        <div class="slider-ctrl" id="wrap-cut-radius" title="局部透视镜半径（拉远鸟瞰时自动显示 100% 完整树冠）">
+          <span>透视半径</span>
+          <input type="range" id="rng-cut-radius" min="6" max="32" step="1" value="14" />
+          <b id="lbl-cut-radius">14m</b>
+        </div>
+        <div class="slider-ctrl" title="调节 3D 高斯椭球显示尺寸">
+          <span>✨ 精细度</span>
+          <input type="range" id="rng-scale" min="0.55" max="1.45" step="0.05" value="1.00" />
+          <b id="lbl-scale">1.00x</b>
+        </div>
+        <div class="slider-ctrl" title="提亮林荫暗部台阶与路面细节">
+          <span>☀️ 亮度</span>
+          <input type="range" id="rng-bright" min="0.85" max="1.65" step="0.05" value="1.12" />
+          <b id="lbl-bright">1.12x</b>
+        </div>
+      </div>
+
+      <div class="pill-group">
+        <label title="显示完整无裁剪 3DGS 实景"><input type="checkbox" id="chk-3dgs" checked /> 完整 3DGS</label>
+        <label title="在 3DGS 地面叠加 M1 物理可行域染色（绿=安全 / 黄=陡坎 / 红=硬障）">
+          <input type="checkbox" id="chk-phys" /> 物理可行域染色
+        </label>
+        <label><input type="checkbox" id="chk-corridor" checked /> 安全走廊边线</label>
+        <label><input type="checkbox" id="chk-handles" checked /> 3D 控制球</label>
+        <label><input type="checkbox" id="chk-ref" checked /> 官方 v9 参考线</label>
+        <label title="v4 / v4.1 / v5 全赛道评测的失败终点与失败前轨迹（红=翻车 橙=卡死 紫=偏离 黄=掉头）"><input type="checkbox" id="chk-fail" checked /> 训练失败点</label>
+        <select id="sel-fail" style="background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:5px;padding:3px 6px;font-size:11px;max-width:220px;"><option value="">📍 跳到失败点...</option></select>
+        <label><input type="checkbox" id="chk-m1box" checked /> M1 机器人机身</label>
+        <span id="tile-badge">正在加载完整 3DGS...</span>
+      </div>
+    </div>
+
+    <div class="scrubber-bar">
+      <span>🤖 沿路线巡检:</span>
+      <button id="btn-play" onclick="togglePlayTour()">▶️ 自动跟车</button>
+      <select id="sel-cam-mode" style="background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:5px;padding:3px 6px;font-size:11px;">
+        <option value="chase">追尾斜俯视 (推荐)</option>
+        <option value="fpv">车头第一视角</option>
+        <option value="overhead">正上方鸟瞰</option>
+      </select>
+      <input type="range" id="rng-station" min="0" max="722" step="0.5" value="0" />
+      <b id="lbl-station" style="min-width:56px;text-align:right;">0.0 m</b>
+      <span style="font-size:10px;opacity:0.7;" title="↑/↓ 按住前进/后退（Shift 加速） · ←/→ 微调 0.5m · PgUp/PgDn ±25m · Home/End 起点/终点 · 空格 自动跟车">⌨️ ↑↓前后 ←→微调 Shift加速</span>
+      <div class="quick-jumps">
+        <button onclick="jumpToStation(0)">🏁 0m起点</button>
+        <button onclick="jumpToStation(5)">5m首阶</button>
+        <button onclick="jumpToStation(125)">林间弯道</button>
+        <button onclick="jumpToStation(295)">中段窄路</button>
+        <button onclick="jumpToStation(485)">连续S弯</button>
+        <button onclick="jumpToStation(539)" title="v4/v4.1 均在此偏离路线">⚠️539m偏离</button>
+        <button onclick="jumpToStation(676)" title="v4 翻车 / v4.1 卡死">⚠️676m</button>
+        <button onclick="jumpToStation(693)" title="v2/v4/v4.1 均卡死">⚠️693m卡点</button>
+        <button onclick="jumpToStation(707)" title="707-722m 下行台阶连续翻车">⚠️707-722m</button>
+        <button onclick="jumpToEnd()">🏁 721m终点</button>
+        <button class="primary" onclick="flyOverview()">🗺️ 全景完整鸟瞰</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom-overlay">
+    <div id="cursor-hud" class="hud-box">将鼠标移至 3DGS 路面查看实时高程 Z 与 M1 物理通行性...</div>
+    <div class="hud-box help-tip">
+      <b>3D 漫游：</b>左键旋转 · 右键平移 · 滚轮无极缩放全园 · 双击任意景物聚焦 · <code>W/A/S/D/Q/E</code> 飞行（按住 Shift 加速）｜
+      <b>改路线：</b>拖拽<b>彩色控制球</b> · <code>Shift+左键</code>插入点 · <code>Alt+左键</code>删除点
+    </div>
+  </div>
+
+  <div id="minimap-wrap" title="全园 3DGS 正射鹰眼图：点击任意位置瞬移镜头">
+    <canvas id="minimap" width="424" height="424"></canvas>
+    <div class="minimap-title">全园 3DGS 鹰眼 (点击瞬移)</div>
+  </div>
+</main>
+
+<div id="slice-modal">
+  <div class="modal-card">
+    <h3>✂️ 截取高难路段（专项加权训练）</h3>
+    <div class="field-row">
+      <label>新路段名称</label>
+      <input id="slice-name" type="text" value="hard_stairs" />
+    </div>
+    <div class="field-row">
+      <label>起始里程 (m)</label>
+      <input id="slice-start" type="number" step="1" value="0" />
+    </div>
+    <div class="field-row">
+      <label>结束里程 (m)</label>
+      <input id="slice-end" type="number" step="1" value="95" />
+    </div>
+    <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:4px;">
+      <button onclick="closeSliceModal()">取消</button>
+      <button class="primary" onclick="confirmSlice()">生成新路段</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from '/vendor/three.module.js';
+import { OrbitControls } from '/vendor/OrbitControls.js';
+
+const PALETTE = ['#38bdf8', '#f97316', '#a855f7', '#22c55e', '#eab308', '#ec4899', '#14b8a6'];
+
+// ---------------- Application State ----------------
+let mapMeta = null;
+let routes = [];
+let conflicts = [];
+let referenceV9 = null;
+let selectedId = null;
+let undoStack = [];
+let sliceTargetId = null;
+
+let drawMode = false;
+let drawPoints = []; // [[x, y, z], ...]
+
+// Terrain heightmap & raycast mesh
+let groundMesh = null;
+let terrainHeight = null; // { originX, originY, res, nx, ny, data: Float32Array }
+let orthoBounds = null;   // { origin: [x0, y0], span: 380.0 } from manifest_3dgs.json
+const minimapImg = new Image();
+minimapImg.src = '/terrain_map.png';
+minimapImg.onload = () => drawMinimap();
+
+// ---------------- Three.js Z-Up Scene Setup ----------------
+const container = document.getElementById('gl-container');
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(container.clientWidth, container.clientHeight);
+renderer.setClearColor(0x0b121c, 1);
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.up.set(0, 0, 1);
+
+const camera = new THREE.PerspectiveCamera(54, container.clientWidth / container.clientHeight, 0.12, 7000.0);
+camera.up.set(0, 0, 1);
+camera.position.set(-15, -62, 16);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(-13, -48, 2.0);
+controls.enableDamping = true;
+controls.dampingFactor = 0.09;
+controls.screenSpacePanning = false;
+controls.maxDistance = 950;
+controls.minDistance = 0.5;
+controls.maxPolarAngle = Math.PI * 0.497;
+controls.update();
+
+// Lighting for 3D route tubes, handles & M1 robot
+scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.85);
+dirLight.position.set(-80, -120, 180);
+scene.add(dirLight);
+
+// Groups
+const splatGroup = new THREE.Group();
+const routeGroup = new THREE.Group();
+const handleGroup = new THREE.Group();
+const drawGroup = new THREE.Group();
+scene.add(splatGroup);
+scene.add(routeGroup);
+scene.add(handleGroup);
+scene.add(drawGroup);
+
+// M1 Robot 3D Chassis (1.03m x 0.58m x 0.50m)
+function createM1RobotMesh(colorHex = 0x38bdf8) {
+  const grp = new THREE.Group();
+  const bodyGeo = new THREE.BoxGeometry(1.03, 0.58, 0.34);
+  bodyGeo.translate(0, 0, 0.25);
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: colorHex,
+    transparent: true,
+    opacity: 0.72,
+    roughness: 0.35,
+    metalness: 0.2,
+  });
+  const body = new THREE.Mesh(bodyGeo, bodyMat);
+  grp.add(body);
+
+  const edges = new THREE.LineSegments(
+    new THREE.EdgesGeometry(bodyGeo),
+    new THREE.LineBasicMaterial({ color: 0xffffff })
+  );
+  grp.add(edges);
+
+  // Heading nose cone pointing along +X
+  const coneGeo = new THREE.ConeGeometry(0.14, 0.34, 14);
+  coneGeo.rotateZ(-Math.PI / 2);
+  coneGeo.translate(0.68, 0, 0.26);
+  const cone = new THREE.Mesh(coneGeo, new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+  grp.add(cone);
+
+  // LiDAR dome on top
+  const lidarGeo = new THREE.CylinderGeometry(0.08, 0.09, 0.12, 16);
+  lidarGeo.rotateX(Math.PI / 2);
+  lidarGeo.translate(0.22, 0, 0.48);
+  grp.add(new THREE.Mesh(lidarGeo, new THREE.MeshStandardMaterial({ color: 0x1e293b })));
+
+  grp.userData.bodyMat = bodyMat;
+  return grp;
+}
+
+const cursorRobot = createM1RobotMesh(0x34d399);
+cursorRobot.visible = false;
+scene.add(cursorRobot);
+
+const tourRobot = createM1RobotMesh(0x38bdf8);
+tourRobot.visible = false;
+scene.add(tourRobot);
+
+// ---------------- 3DGS Custom WebGL2 EWA Splatting Engine ----------------
+const SPLAT_VS = `
+precision highp float;
+precision highp int;
+precision highp usampler2D;
+
+uniform mat4 viewMatrix;
+uniform mat4 projectionMatrix;
+uniform highp usampler2D uSplatTex;
+uniform vec2 uViewport;
+uniform int uCanopyMode;     // 0 = full 3DGS (no cut), 1 = local feathered X-ray lens, 2 = global cut
+uniform float uCanopyCut;
+uniform vec2 uCutCenter;
+uniform float uCutRadius;
+uniform float uInvCovScale;
+uniform float uSplatScale;
+uniform float uBrightness;
+
+in vec3 position;
+in uint aSplatIndex;
+
+out vec4 vColor;
+out vec2 vCoord;
+
+void main() {
+  int texelIdx = int(aSplatIndex) * 2;
+  ivec2 uv0 = ivec2(texelIdx & 4095, texelIdx >> 12);
+  ivec2 uv1 = ivec2(uv0.x + 1, uv0.y);
+  uvec4 w0 = texelFetch(uSplatTex, uv0, 0);
+  uvec4 w1 = texelFetch(uSplatTex, uv1, 0);
+
+  vec3 center = vec3(uintBitsToFloat(w0.x), uintBitsToFloat(w0.y), uintBitsToFloat(w0.z));
+  float dz = uintBitsToFloat(w0.w);
+
+  float alphaScale = 1.0;
+  if (dz > uCanopyCut) {
+    if (uCanopyMode == 2) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    } else if (uCanopyMode == 1 && uCutRadius > 0.5) {
+      float dXY = length(center.xy - uCutCenter);
+      float innerR = max(0.0, uCutRadius - 2.5);
+      if (dXY < innerR) {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        return;
+      }
+      alphaScale = smoothstep(innerR, uCutRadius + 2.0, dXY);
+    }
+  }
+
+  vec4 cam = viewMatrix * vec4(center, 1.0);
+  float tz = -cam.z;
+  if (tz <= 0.12) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+
+  vec4 clip = projectionMatrix * cam;
+  vec2 ndc = clip.xy / clip.w;
+  if (abs(ndc.x) > 1.42 || abs(ndc.y) > 1.42) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+
+  vec2 c01 = unpackHalf2x16(w1.x) * uInvCovScale;
+  vec2 c23 = unpackHalf2x16(w1.y) * uInvCovScale;
+  vec2 c45 = unpackHalf2x16(w1.z) * uInvCovScale;
+  float s2 = uSplatScale * uSplatScale;
+  mat3 cov3D = s2 * mat3(
+    c01.x, c01.y, c23.x,
+    c01.y, c23.y, c45.x,
+    c23.x, c45.x, c45.y
+  );
+
+  float fx = projectionMatrix[0][0] * 0.5 * uViewport.x;
+  float fy = projectionMatrix[1][1] * 0.5 * uViewport.y;
+  mat3 J = mat3(
+    fx / tz, 0.0, 0.0,
+    0.0, fy / tz, 0.0,
+    fx * cam.x / (tz * tz), fy * cam.y / (tz * tz), 0.0
+  );
+  mat3 T = J * mat3(viewMatrix);
+  mat3 cov2D = T * cov3D * transpose(T);
+
+  float a = cov2D[0][0] + 0.3;
+  float b = cov2D[0][1];
+  float c = cov2D[1][1] + 0.3;
+  float mid = 0.5 * (a + c);
+  float disc = sqrt(max(0.01, mid * mid - (a * c - b * b)));
+  float l1 = mid + disc;
+  float l2 = max(0.1, mid - disc);
+
+  vec2 v1 = (abs(b) > 1e-5) ? normalize(vec2(b, l1 - a)) : ((a >= c) ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
+  vec2 v2 = vec2(-v1.y, v1.x);
+  vec2 axis1 = v1 * min(3.0 * sqrt(l1), 260.0);
+  vec2 axis2 = v2 * min(3.0 * sqrt(l2), 260.0);
+
+  vec4 rgba = vec4(
+    float(w1.w & 255u),
+    float((w1.w >> 8u) & 255u),
+    float((w1.w >> 16u) & 255u),
+    float((w1.w >> 24u) & 255u)
+  ) * (1.0 / 255.0);
+  vColor = vec4(clamp(rgba.rgb * uBrightness, 0.0, 1.0), rgba.a * alphaScale);
+  vCoord = position.xy * 3.0;
+
+  vec2 screenOffset = (position.x * axis1 + position.y * axis2) * 2.0 / uViewport;
+  gl_Position = vec4(ndc + screenOffset, clip.z / clip.w, 1.0);
+}
+`;
+
+const SPLAT_FS = `
+precision highp float;
+
+in vec4 vColor;
+in vec2 vCoord;
+out vec4 fragColor;
+
+void main() {
+  float r2 = dot(vCoord, vCoord);
+  if (r2 > 9.0) discard;
+  float alpha = vColor.a * exp(-0.5 * r2);
+  if (alpha < (1.0 / 255.0)) discard;
+  fragColor = vec4(vColor.rgb * alpha, alpha);
+}
+`;
+
+const splatUniformsProto = {
+  canopyMode: 1,     // 0 = off, 1 = local lens, 2 = global
+  canopyCut: 2.20,
+  cutRadius: 14.0,
+  cutCenter: new THREE.Vector2(-13.0, -48.0),
+  hasCursorFocus: false,
+  splatScale: 1.0,
+  brightness: 1.12,
+};
+
+const GS_CACHE_TAG = 'full2';
+let gsManifest = null;
+const splatMeshes = new Map();   // key -> { mesh, attr, count, meta }
+const loadingTiles = new Set();
+const splatWorker = new Worker(`/splat_worker.js?v=${GS_CACHE_TAG}`);
+let workerBusy = false;
+let sortPending = false;
+let sortSeq = 0;
+let activeHdIds = [];
+const projViewMat = new THREE.Matrix4();
+
+function syncLocalCutUniforms() {
+  const camDist = camera.position.distanceTo(controls.target);
+  // When zoomed out (>95m), automatically disable local lens so 100% of trees & canopies show!
+  const effRadius = (splatUniformsProto.canopyMode === 1 && camDist < 95.0)
+    ? splatUniformsProto.cutRadius
+    : 0.0;
+  if (!splatUniformsProto.hasCursorFocus) {
+    splatUniformsProto.cutCenter.set(controls.target.x, controls.target.y);
+  }
+  for (const item of splatMeshes.values()) {
+    const u = item.mesh.material.uniforms;
+    u.uCanopyMode.value = item.key === 'env' ? 0 : splatUniformsProto.canopyMode;
+    u.uCanopyCut.value = splatUniformsProto.canopyCut;
+    u.uCutCenter.value.copy(splatUniformsProto.cutCenter);
+    u.uCutRadius.value = item.key === 'env' ? 0.0 : effRadius;
+  }
+}
+
+splatWorker.onmessage = (ev) => {
+  const msg = ev.data;
+  if (msg.type === 'registered') {
+    requestSplatSort(true);
+    return;
+  }
+  if (msg.type === 'sorted') {
+    workerBusy = false;
+    let totalRendered = 0;
+    for (const r of msg.results) {
+      const item = splatMeshes.get(r.key);
+      if (!item) continue;
+      item.attr.array.set(r.indices);
+      item.attr.clearUpdateRanges();
+      if (r.count > 0) {
+        item.attr.addUpdateRange(0, r.count);
+      }
+      item.attr.needsUpdate = true;
+      item.mesh.geometry.instanceCount = r.count;
+      totalRendered += r.count;
+    }
+    const badge = document.getElementById('tile-badge');
+    const hdTxt = activeHdIds.length ? `全场景 + HD#${activeHdIds.join(',#')}` : '全场景完整 3DGS';
+    badge.textContent = `${hdTxt} · ${(totalRendered / 1e6).toFixed(2)}M 高斯点`;
+    if (sortPending) {
+      sortPending = false;
+      dispatchSortNow();
+    }
+  }
+};
+
+function createSplatChunkMesh(key, arrayBuffer, count, meta = null, covScale = 256.0) {
+  const splatsPerRow = 2048; // 4096 texels wide (2 texels per splat -> up to 33.5M splats!)
+  const rows = Math.max(1, Math.ceil(count / splatsPerRow));
+  const paddedU32 = new Uint32Array(rows * 4096 * 4);
+  const srcU32 = new Uint32Array(arrayBuffer, 0, count * 8);
+  paddedU32.set(srcU32);
+
+  // Extract float32 (x, y, z, dz) once for the Web Worker depth sorter
+  const srcF32 = new Float32Array(arrayBuffer, 0, count * 8);
+  const posDz = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) {
+    const s8 = i * 8;
+    const d4 = i * 4;
+    posDz[d4] = srcF32[s8];
+    posDz[d4 + 1] = srcF32[s8 + 1];
+    posDz[d4 + 2] = srcF32[s8 + 2];
+    posDz[d4 + 3] = srcF32[s8 + 3];
+  }
+
+  const tex = new THREE.DataTexture(
+    paddedU32,
+    4096,
+    rows,
+    THREE.RGBAIntegerFormat,
+    THREE.UnsignedIntType
+  );
+  tex.internalFormat = 'RGBA32UI';
+  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+
+  const geom = new THREE.InstancedBufferGeometry();
+  geom.setAttribute(
+    'position',
+    new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)
+  );
+  geom.setIndex([0, 1, 2, 0, 2, 3]);
+
+  const idxAttr = new THREE.InstancedBufferAttribute(new Uint32Array(count), 1);
+  idxAttr.gpuType = THREE.IntType;
+  idxAttr.setUsage(THREE.DynamicDrawUsage);
+  geom.setAttribute('aSplatIndex', idxAttr);
+  geom.instanceCount = 0;
+
+  const dpr = renderer.getPixelRatio();
+  const mat = new THREE.RawShaderMaterial({
+    glslVersion: THREE.GLSL3,
+    vertexShader: SPLAT_VS,
+    fragmentShader: SPLAT_FS,
+    uniforms: {
+      uSplatTex: { value: tex },
+      uViewport: { value: new THREE.Vector2(container.clientWidth * dpr, container.clientHeight * dpr) },
+      uCanopyMode: { value: key === 'env' ? 0 : splatUniformsProto.canopyMode },
+      uCanopyCut: { value: splatUniformsProto.canopyCut },
+      uCutCenter: { value: splatUniformsProto.cutCenter.clone() },
+      uCutRadius: { value: key === 'env' ? 0.0 : splatUniformsProto.cutRadius },
+      uInvCovScale: { value: 1.0 / covScale },
+      uSplatScale: { value: splatUniformsProto.splatScale },
+      uBrightness: { value: splatUniformsProto.brightness },
+    },
+    transparent: true,
+    depthTest: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
+    blendEquation: THREE.AddEquation,
+  });
+
+  const mesh = new THREE.Mesh(geom, mat);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = key === 'env' ? 5 : (key === 'overview' ? 10 : 20);
+  splatGroup.add(mesh);
+
+  splatMeshes.set(key, { key, mesh, attr: idxAttr, count, meta });
+  splatWorker.postMessage(
+    {
+      type: 'register',
+      key,
+      posDz,
+      tileRanges: key === 'overview' && gsManifest ? gsManifest.overview.tile_ranges : null,
+    },
+    [posDz.buffer]
+  );
+  syncLocalCutUniforms();
+}
+
+async function ensureHdTileLoaded(tid) {
+  const key = `tile_${String(tid).padStart(2, '0')}`;
+  if (splatMeshes.has(key) || loadingTiles.has(key) || !gsManifest) return;
+  const meta = gsManifest.tiles[tid];
+  if (!meta) return;
+  loadingTiles.add(key);
+  try {
+    const res = await fetch(`/3dgs/${meta.file}?v=${GS_CACHE_TAG}`);
+    const buf = await res.arrayBuffer();
+    createSplatChunkMesh(key, buf, meta.count, meta, gsManifest.cov_scale || 256.0);
+  } catch (e) {
+    console.error('Failed loading HD tile', key, e);
+  } finally {
+    loadingTiles.delete(key);
+  }
+}
+
+function chooseActiveHdTiles() {
+  if (!gsManifest) return [];
+  const camDist = camera.position.distanceTo(controls.target);
+  // When zoomed out (>95m), full-scene overview LOD renders 100% of the park cleanly at 60fps
+  if (camDist > 95) return [];
+
+  const tx = controls.target.x;
+  const ty = controls.target.y;
+  const tz = controls.target.z;
+  const scored = gsManifest.tiles.map(t => {
+    const dx = t.center[0] - tx;
+    const dy = t.center[1] - ty;
+    const dz = (t.center[2] - tz) * 0.5;
+    return { id: t.id, d: Math.hypot(dx, dy, dz) };
+  });
+  scored.sort((a, b) => a.d - b.d);
+
+  // Only swap in HD corridor tiles if camera target is actually near the trail (<75m)
+  const nearScored = scored.filter(s => s.d < 75.0);
+  const want = nearScored.slice(0, 2).map(s => s.id);
+  for (const s of nearScored.slice(0, 3)) {
+    ensureHdTileLoaded(s.id);
+  }
+  return want.filter(id => splatMeshes.has(`tile_${String(id).padStart(2, '0')}`));
+}
+
+const lastSortCamPos = new THREE.Vector3(1e9, 1e9, 1e9);
+const lastSortCamQuat = new THREE.Quaternion();
+
+function requestSplatSort(force = false) {
+  if (!splatGroup.visible) return;
+  syncLocalCutUniforms();
+  if (!force) {
+    const moved = camera.position.distanceToSquared(lastSortCamPos) > 0.12;
+    const turned = 1.0 - Math.abs(camera.quaternion.dot(lastSortCamQuat)) > 0.00045;
+    if (!moved && !turned) return;
+  }
+  if (workerBusy) {
+    sortPending = true;
+    return;
+  }
+  dispatchSortNow();
+}
+
+function dispatchSortNow() {
+  if (!splatMeshes.has('overview')) return;
+  camera.updateMatrixWorld();
+  camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+  projViewMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  lastSortCamPos.copy(camera.position);
+  lastSortCamQuat.copy(camera.quaternion);
+  syncLocalCutUniforms();
+
+  const active = chooseActiveHdTiles();
+  activeHdIds = active;
+
+  const m = camera.matrixWorldInverse.elements;
+  const r0 = m[2], r1 = m[6], r2 = m[10], r3 = m[14];
+
+  for (const [k, item] of splatMeshes.entries()) {
+    if (k === 'env') {
+      item.mesh.visible = true;
+      item.mesh.renderOrder = 5;
+    } else if (k === 'overview') {
+      item.mesh.visible = true;
+      item.mesh.renderOrder = 10;
+    } else {
+      const tid = item.meta.id;
+      const isAct = active.includes(tid);
+      item.mesh.visible = isAct;
+      if (isAct) {
+        const c = item.meta.center;
+        const depth = -(r0 * c[0] + r1 * c[1] + r2 * c[2] + r3);
+        item.mesh.renderOrder = 30 - Math.round(depth * 0.1);
+      }
+    }
+  }
+
+  const jobs = [];
+  if (splatMeshes.has('env')) {
+    jobs.push({ key: 'env', maxDist: 6800.0, frustum: false, ignoreCanopy: true });
+  }
+  jobs.push({ key: 'overview', excludeTiles: active, maxDist: 2200.0, frustum: true });
+  for (const tid of active) {
+    jobs.push({ key: `tile_${String(tid).padStart(2, '0')}`, maxDist: 450.0, frustum: true });
+  }
+
+  workerBusy = true;
+  splatWorker.postMessage({
+    type: 'sort',
+    seq: ++sortSeq,
+    viewRow2: [r0, r1, r2, r3],
+    projView: Array.from(projViewMat.elements),
+    globalCanopyCut: splatUniformsProto.canopyMode === 2 ? splatUniformsProto.canopyCut : 1e9,
+    maxDist: 2200.0,
+    jobs,
+  });
+}
+
+async function init3DGS() {
+  try {
+    const mRes = await fetch(`/3dgs/manifest_3dgs.json?v=${GS_CACHE_TAG}`);
+    if (!mRes.ok) throw new Error('manifest_3dgs not found');
+    gsManifest = await mRes.json();
+
+    if (gsManifest.ortho_bounds && gsManifest.ortho_image) {
+      orthoBounds = gsManifest.ortho_bounds;
+      minimapImg.src = `/3dgs/${gsManifest.ortho_image}?v=${GS_CACHE_TAG}`;
+    }
+
+    if (gsManifest.env && gsManifest.env.count > 0) {
+      fetch(`/3dgs/${gsManifest.env.file}?v=${GS_CACHE_TAG}`)
+        .then(r => r.arrayBuffer())
+        .then(buf => createSplatChunkMesh('env', buf, gsManifest.env.count, null, gsManifest.env.cov_scale || 1.0))
+        .catch(() => {});
+    }
+
+    const ovRes = await fetch(`/3dgs/${gsManifest.overview.file}?v=${GS_CACHE_TAG}`);
+    const ovBuf = await ovRes.arrayBuffer();
+    createSplatChunkMesh('overview', ovBuf, gsManifest.overview.count, null, gsManifest.overview.cov_scale || 256.0);
+    requestSplatSort(true);
+
+    // Preload start & nearby HD tiles right away
+    ensureHdTileLoaded(0);
+    ensureHdTileLoaded(1);
+  } catch (err) {
+    console.error('3DGS load error:', err);
+    document.getElementById('tile-badge').textContent = '⚠️ 3DGS 未加载';
+  }
+}
+
+// ---------------- Terrain Ground Mesh (Exact Raycast + Physics Overlay) ----------------
+async function initTerrainMesh() {
+  const res = await fetch('/api/terrain_mesh.bin');
+  const buf = await res.arrayBuffer();
+  const hU32 = new Uint32Array(buf, 0, 8);
+  const hF32 = new Float32Array(buf, 32, 4);
+  const numVerts = hU32[1];
+  const numTris = hU32[2];
+  const hnx = hU32[3];
+  const hny = hU32[4];
+  const originX = hF32[0];
+  const originY = hF32[1];
+  const hRes = hF32[2];
+
+  let off = 48;
+  const positions = new Float32Array(buf, off, numVerts * 3);
+  off += numVerts * 12;
+  const colors = new Uint8Array(buf, off, numVerts * 4);
+  off += numVerts * 4;
+  const indices = new Uint32Array(buf, off, numTris * 3);
+  off += numTris * 12;
+  const heightData = new Float32Array(buf, off, hnx * hny);
+
+  terrainHeight = { originX, originY, res: hRes, nx: hnx, ny: hny, data: heightData };
+
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geom.setAttribute('color', new THREE.BufferAttribute(colors, 4, true));
+  geom.setIndex(new THREE.BufferAttribute(indices, 1));
+  geom.computeBoundingSphere();
+
+  const mat = new THREE.MeshBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.0, // Invisible by default for raycasting; visible when Physics Overlay checked!
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  groundMesh = new THREE.Mesh(geom, mat);
+  groundMesh.renderOrder = 25;
+  scene.add(groundMesh);
+}
+
+function sampleGroundZ(wx, wy, fallbackZ = null) {
+  if (!terrainHeight) return fallbackZ ?? 0.0;
+  const gx = (wx - terrainHeight.originX) / terrainHeight.res;
+  const gy = (wy - terrainHeight.originY) / terrainHeight.res;
+  const i = Math.round(gx);
+  const j = Math.round(gy);
+  if (i >= 0 && i < terrainHeight.nx && j >= 0 && j < terrainHeight.ny) {
+    const z = terrainHeight.data[i * terrainHeight.ny + j];
+    if (Number.isFinite(z)) return z;
+  }
+  // Search small 5x5 neighborhood if cursor is slightly off LiDAR strip
+  for (let r = 1; r <= 4; r++) {
+    for (let di = -r; di <= r; di++) {
+      for (let dj = -r; dj <= r; dj++) {
+        const ii = i + di, jj = j + dj;
+        if (ii >= 0 && ii < terrainHeight.nx && jj >= 0 && jj < terrainHeight.ny) {
+          const z = terrainHeight.data[ii * terrainHeight.ny + jj];
+          if (Number.isFinite(z)) return z;
+        }
+      }
+    }
+  }
+  return fallbackZ ?? controls.target.z;
+}
+
+// ---------------- 3D Route & Control Handle Geometry Builder ----------------
+function disposeGroup(grp) {
+  while (grp.children.length > 0) {
+    const ch = grp.children.pop();
+    if (ch.geometry) ch.geometry.dispose();
+    if (ch.material) {
+      if (Array.isArray(ch.material)) ch.material.forEach(m => m.dispose());
+      else ch.material.dispose();
+    }
+  }
+}
+
+function buildRibbonGeometry(xyzList, halfWidth = 0.09, zLift = 0.07, okMask = null, baseHex = '#38bdf8') {
+  const n = xyzList.length;
+  if (n < 2) return null;
+  const pos = new Float32Array(n * 2 * 3);
+  const col = new Float32Array(n * 2 * 3);
+  const idx = new Uint32Array((n - 1) * 6);
+  const baseColor = new THREE.Color(baseHex);
+  const badColor = new THREE.Color('#ef4444');
+
+  for (let i = 0; i < n; i++) {
+    const p = xyzList[i];
+    const pPrev = xyzList[Math.max(0, i - 1)];
+    const pNext = xyzList[Math.min(n - 1, i + 1)];
+    let tx = pNext[0] - pPrev[0];
+    let ty = pNext[1] - pPrev[1];
+    const len = Math.hypot(tx, ty) || 1.0;
+    tx /= len;
+    ty /= len;
+    const nx = -ty * halfWidth;
+    const ny = tx * halfWidth;
+    const z = (p[2] ?? sampleGroundZ(p[0], p[1], 0)) + zLift;
+
+    const v0 = i * 6;
+    pos[v0] = p[0] + nx;
+    pos[v0 + 1] = p[1] + ny;
+    pos[v0 + 2] = z;
+    pos[v0 + 3] = p[0] - nx;
+    pos[v0 + 4] = p[1] - ny;
+    pos[v0 + 5] = z;
+
+    const c = okMask && !okMask[i] ? badColor : baseColor;
+    col[v0] = c.r; col[v0 + 1] = c.g; col[v0 + 2] = c.b;
+    col[v0 + 3] = c.r; col[v0 + 4] = c.g; col[v0 + 5] = c.b;
+
+    if (i < n - 1) {
+      const a = i * 2, b = i * 2 + 1, c0 = (i + 1) * 2, d = (i + 1) * 2 + 1;
+      const f = i * 6;
+      idx[f] = a; idx[f + 1] = b; idx[f + 2] = c0;
+      idx[f + 3] = b; idx[f + 4] = d; idx[f + 5] = c0;
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  return g;
+}
+
+const handlePickMeshes = [];
+
+function rebuild3DRoutes() {
+  disposeGroup(routeGroup);
+  disposeGroup(handleGroup);
+  handlePickMeshes.length = 0;
+
+  // 1. Reference v9 route
+  if (document.getElementById('chk-ref').checked && referenceV9 && referenceV9.xyz) {
+    const pts = referenceV9.xyz.map(p => new THREE.Vector3(p[0], p[1], p[2] + 0.08));
+    const g = new THREE.BufferGeometry().setFromPoints(pts);
+    const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.7 }));
+    l.renderOrder = 40;
+    routeGroup.add(l);
+  }
+
+  const showCorridor = document.getElementById('chk-corridor').checked;
+  const showHandles = document.getElementById('chk-handles').checked;
+
+  // 2. All user routes
+  for (const r of routes) {
+    const xyz = r.xyz && r.xyz.length >= 2
+      ? r.xyz
+      : (r.xy || []).map(p => [p[0], p[1], sampleGroundZ(p[0], p[1], 0)]);
+    if (xyz.length < 2) continue;
+
+    const isSel = r.id === selectedId;
+    const ribGeo = buildRibbonGeometry(xyz, isSel ? 0.11 : 0.065, isSel ? 0.085 : 0.06, r.centre_ok, r.color);
+    if (ribGeo) {
+      const mat = new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: r.enabled ? (isSel ? 0.96 : 0.62) : 0.25,
+        depthTest: true,
+      });
+      const m = new THREE.Mesh(ribGeo, mat);
+      m.renderOrder = isSel ? 45 : 41;
+      m.userData = { routeId: r.id };
+      routeGroup.add(m);
+    }
+
+    // Direction chevrons every ~12m along selected route
+    if (isSel && r.yaw && xyz.length > 10) {
+      const step = 60; // 60 * 0.2m = 12m
+      const coneGeo = new THREE.ConeGeometry(0.16, 0.42, 8);
+      coneGeo.rotateZ(-Math.PI / 2);
+      const coneMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      for (let i = 25; i < xyz.length - 10; i += step) {
+        const cm = new THREE.Mesh(coneGeo.clone(), coneMat);
+        cm.position.set(xyz[i][0], xyz[i][1], xyz[i][2] + 0.14);
+        cm.rotation.z = r.yaw[i];
+        cm.renderOrder = 46;
+        routeGroup.add(cm);
+      }
+    }
+
+    // Safe corridor left/right rails for selected route
+    if (isSel && showCorridor && r.width && r.yaw && r.width.length === xyz.length) {
+      const leftPts = [];
+      const rightPts = [];
+      for (let i = 0; i < xyz.length; i += 2) {
+        const hw = 0.5 * r.width[i];
+        const nx = -Math.sin(r.yaw[i]) * hw;
+        const ny = Math.cos(r.yaw[i]) * hw;
+        const z = xyz[i][2] + 0.07;
+        leftPts.push(new THREE.Vector3(xyz[i][0] + nx, xyz[i][1] + ny, z));
+        rightPts.push(new THREE.Vector3(xyz[i][0] - nx, xyz[i][1] - ny, z));
+      }
+      const railMat = new THREE.LineBasicMaterial({ color: r.color, transparent: true, opacity: 0.55 });
+      routeGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(leftPts), railMat));
+      routeGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(rightPts), railMat));
+    }
+
+    // 3D Control Point Spheres + Vertical Pins on selected route
+    if (isSel && showHandles && r.control_points) {
+      const sphereGeo = new THREE.SphereGeometry(0.24, 16, 14);
+      const pinGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.36, 8);
+      pinGeo.rotateX(Math.PI / 2);
+      pinGeo.translate(0, 0, 0.18);
+
+      for (let i = 0; i < r.control_points.length; i++) {
+        const cp = r.control_points[i];
+        const gz = (r.control_points_z && r.control_points_z[i] !== undefined)
+          ? r.control_points_z[i]
+          : sampleGroundZ(cp[0], cp[1], 0);
+        const isStart = i === 0;
+        const isEnd = i === r.control_points.length - 1;
+        const col = isStart ? 0x22c55e : (isEnd ? 0xef4444 : new THREE.Color(r.color).getHex());
+
+        const pin = new THREE.Mesh(pinGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+        pin.position.set(cp[0], cp[1], gz);
+        handleGroup.add(pin);
+
+        const sp = new THREE.Mesh(
+          sphereGeo,
+          new THREE.MeshStandardMaterial({
+            color: col,
+            emissive: col,
+            emissiveIntensity: 0.35,
+            roughness: 0.25,
+          })
+        );
+        sp.position.set(cp[0], cp[1], gz + 0.36);
+        sp.scale.setScalar(isStart || isEnd ? 1.25 : 1.0);
+        sp.renderOrder = 60;
+        sp.userData = { routeId: r.id, index: i, groundZ: gz };
+        handleGroup.add(sp);
+        handlePickMeshes.push(sp);
+      }
+    }
+  }
+
+  // 3. Official Start (s=0m) & Finish (s=721.4m) 3D Reference Gates
+  if (referenceV9 && referenceV9.xyz && referenceV9.xyz.length > 10) {
+    const startP = referenceV9.xyz[0];
+    const endIdx = Math.max(0, referenceV9.xyz.length - 4); // ~721.43m official finish gate
+    const endP = referenceV9.xyz[endIdx];
+    const ringGeo = new THREE.TorusGeometry(0.55, 0.055, 10, 28);
+    for (const [pt, hex] of [[startP, 0x10b981], [endP, 0xf59e0b]]) {
+      const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: hex }));
+      ring.position.set(pt[0], pt[1], pt[2] + 0.06);
+      ring.renderOrder = 48;
+      routeGroup.add(ring);
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.035, 0.035, 1.6, 10),
+        new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.85 })
+      );
+      pole.rotation.x = Math.PI / 2;
+      pole.position.set(pt[0], pt[1], pt[2] + 0.8);
+      pole.renderOrder = 48;
+      routeGroup.add(pole);
+    }
+  }
+
+  // 4. Fork conflict 3D beacons
+  for (const c of conflicts) {
+    const cz = sampleGroundZ(c.xy[0], c.xy[1], 0);
+    const beacon = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.12, 0.45, 2.2, 16),
+      new THREE.MeshBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.65 })
+    );
+    beacon.rotation.x = Math.PI / 2;
+    beacon.position.set(c.xy[0], c.xy[1], cz + 1.1);
+    routeGroup.add(beacon);
+  }
+
+  drawMinimap();
+}
+
+function rebuildDrawPreview() {
+  disposeGroup(drawGroup);
+  if (!drawMode || drawPoints.length === 0) return;
+  const pts = drawPoints.map(p => new THREE.Vector3(p[0], p[1], p[2] + 0.12));
+  if (pts.length >= 2) {
+    drawGroup.add(new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(pts),
+      new THREE.LineBasicMaterial({ color: 0x34d399 })
+    ));
+  }
+  const spGeo = new THREE.SphereGeometry(0.22, 12, 10);
+  const spMat = new THREE.MeshBasicMaterial({ color: 0x34d399 });
+  for (const p of pts) {
+    const m = new THREE.Mesh(spGeo, spMat);
+    m.position.copy(p);
+    drawGroup.add(m);
+  }
+}
+
+// Fast client-side Catmull-Rom preview while dragging a 3D control sphere
+function previewCatmullRom3D(ctrlPts) {
+  if (ctrlPts.length < 2) return [];
+  const out = [];
+  const n = ctrlPts.length;
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = ctrlPts[Math.max(0, i - 1)];
+    const p1 = ctrlPts[i];
+    const p2 = ctrlPts[i + 1];
+    const p3 = ctrlPts[Math.min(n - 1, i + 2)];
+    const chord = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+    const steps = Math.max(4, Math.min(28, Math.ceil(chord / 0.4)));
+    for (let k = 0; k < steps; k++) {
+      const t = k / steps;
+      const t2 = t * t, t3 = t2 * t;
+      const x = 0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3);
+      const y = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3);
+      out.push([x, y, sampleGroundZ(x, y, 0)]);
+    }
+  }
+  const last = ctrlPts[n - 1];
+  out.push([last[0], last[1], sampleGroundZ(last[0], last[1], 0)]);
+  return out;
+}
+
+// ---------------- Raycasting & 3D Editing Interactions ----------------
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2();
+const dragPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+const planeHit = new THREE.Vector3();
+
+let dragHandle = null; // { routeId, index, startZ }
+let hoveredHandle = null;
+let pointerDownPos = { x: 0, y: 0 };
+let probeTimer = null;
+
+function updatePointerNDC(ev) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointerNDC.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+  pointerNDC.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+}
+
+function raycastTrailGround(ev, fallbackZ = null) {
+  updatePointerNDC(ev);
+  raycaster.setFromCamera(pointerNDC, camera);
+  if (groundMesh) {
+    const hits = raycaster.intersectObject(groundMesh, false);
+    if (hits.length > 0) {
+      return hits[0].point.clone();
+    }
+  }
+  const zRef = fallbackZ ?? controls.target.z;
+  dragPlane.constant = -zRef;
+  if (raycaster.ray.intersectPlane(dragPlane, planeHit)) {
+    const gz = sampleGroundZ(planeHit.x, planeHit.y, zRef);
+    return new THREE.Vector3(planeHit.x, planeHit.y, gz);
+  }
+  return null;
+}
+
+function findBestInsertIndex(sel, wx, wy) {
+  const pts = sel.control_points;
+  if (!pts || pts.length < 2) return pts ? pts.length : 0;
+  let bestIdx = 1;
+  let bestDist = Infinity;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const ax = pts[i][0], ay = pts[i][1];
+    const bx = pts[i + 1][0], by = pts[i + 1][1];
+    const vx = bx - ax, vy = by - ay;
+    const len2 = vx * vx + vy * vy || 1e-9;
+    const t = Math.max(0, Math.min(1, ((wx - ax) * vx + (wy - ay) * vy) / len2));
+    const d = Math.hypot(wx - (ax + t * vx), wy - (ay + t * vy));
+    if (d < bestDist) {
+      bestDist = d;
+      bestIdx = i + 1;
+    }
+  }
+  // Check if closer to extending past the start or end
+  const dStart = Math.hypot(wx - pts[0][0], wy - pts[0][1]);
+  const dEnd = Math.hypot(wx - pts[pts.length - 1][0], wy - pts[pts.length - 1][1]);
+  if (dEnd < bestDist * 0.75) return pts.length;
+  if (dStart < bestDist * 0.75) return 0;
+  return bestIdx;
+}
+
+renderer.domElement.addEventListener('pointerdown', (ev) => {
+  pointerDownPos = { x: ev.clientX, y: ev.clientY };
+  if (ev.button !== 0) return;
+
+  updatePointerNDC(ev);
+  raycaster.setFromCamera(pointerNDC, camera);
+
+  // 1. Draw mode: Left-click drops a 3D waypoint on the trail ground
+  if (drawMode) {
+    const pt = raycastTrailGround(ev);
+    if (pt) {
+      drawPoints.push([pt.x, pt.y, pt.z]);
+      rebuildDrawPreview();
+      setStatus(`已踩点 ${drawPoints.length} 个（按 Enter 完成新路线，Esc 取消）`);
+    }
+    return;
+  }
+
+  // 2. Check 3D Control Point Sphere hit
+  if (handlePickMeshes.length > 0) {
+    const hits = raycaster.intersectObjects(handlePickMeshes, false);
+    if (hits.length > 0) {
+      const ud = hits[0].object.userData;
+      const sel = routes.find(r => r.id === ud.routeId);
+      if (sel) {
+        if (ev.altKey) {
+          if (sel.control_points.length <= 2) {
+            setStatus('每条路线至少保留 2 个控制点', true);
+            return;
+          }
+          pushUndo();
+          sel.control_points.splice(ud.index, 1);
+          syncUpdate(sel.id);
+          return;
+        }
+        pushUndo();
+        dragHandle = { routeId: ud.routeId, index: ud.index, startZ: ud.groundZ };
+        controls.enabled = false;
+        renderer.domElement.setPointerCapture(ev.pointerId);
+        return;
+      }
+    }
+  }
+
+  // 3. Shift + Left-Click anywhere on 3DGS road -> insert new control point & drag immediately!
+  if (ev.shiftKey) {
+    const sel = routes.find(r => r.id === selectedId);
+    const pt = raycastTrailGround(ev);
+    if (sel && pt) {
+      pushUndo();
+      const idx = findBestInsertIndex(sel, pt.x, pt.y);
+      sel.control_points.splice(idx, 0, [Number(pt.x.toFixed(3)), Number(pt.y.toFixed(3))]);
+      if (!sel.control_points_z) sel.control_points_z = [];
+      sel.control_points_z.splice(idx, 0, pt.z);
+      dragHandle = { routeId: sel.id, index: idx, startZ: pt.z };
+      controls.enabled = false;
+      renderer.domElement.setPointerCapture(ev.pointerId);
+      sel.xyz = previewCatmullRom3D(sel.control_points);
+      rebuild3DRoutes();
+      return;
+    }
+  }
+});
+
+renderer.domElement.addEventListener('pointermove', (ev) => {
+  if (dragHandle) {
+    const pt = raycastTrailGround(ev, dragHandle.startZ);
+    const sel = routes.find(r => r.id === dragHandle.routeId);
+    if (pt && sel) {
+      sel.control_points[dragHandle.index] = [Number(pt.x.toFixed(3)), Number(pt.y.toFixed(3))];
+      if (sel.control_points_z) sel.control_points_z[dragHandle.index] = pt.z;
+      dragHandle.startZ = pt.z;
+      sel.xyz = previewCatmullRom3D(sel.control_points);
+      sel.width = null; // Recomputed on pointerup
+      rebuild3DRoutes();
+      scheduleProbe(pt.x, pt.y);
+    }
+    return;
+  }
+
+  // Hover check on handles + live 3D M1 robot cursor preview
+  updatePointerNDC(ev);
+  raycaster.setFromCamera(pointerNDC, camera);
+  const hHits = handlePickMeshes.length ? raycaster.intersectObjects(handlePickMeshes, false) : [];
+  if (hHits.length > 0) {
+    hoveredHandle = hHits[0].object;
+    renderer.domElement.style.cursor = ev.altKey ? 'not-allowed' : 'grab';
+  } else {
+    hoveredHandle = null;
+    renderer.domElement.style.cursor = (drawMode || ev.shiftKey) ? 'crosshair' : 'default';
+  }
+
+  const pt = raycastTrailGround(ev);
+  if (pt) {
+    splatUniformsProto.cutCenter.set(pt.x, pt.y);
+    splatUniformsProto.hasCursorFocus = true;
+    syncLocalCutUniforms();
+    scheduleProbe(pt.x, pt.y);
+    const showM1 = document.getElementById('chk-m1box').checked;
+    if (showM1 && !playingTour) {
+      cursorRobot.visible = true;
+      cursorRobot.position.set(pt.x, pt.y, pt.z);
+      const sel = routes.find(r => r.id === selectedId);
+      if (sel && sel.xyz && sel.yaw && sel.xyz.length === sel.yaw.length) {
+        let bestK = 0, bestD = 1e9;
+        for (let i = 0; i < sel.xyz.length; i += 3) {
+          const d = (sel.xyz[i][0] - pt.x) ** 2 + (sel.xyz[i][1] - pt.y) ** 2;
+          if (d < bestD) { bestD = d; bestK = i; }
+        }
+        cursorRobot.rotation.z = sel.yaw[bestK] || 0;
+      }
+    } else {
+      cursorRobot.visible = false;
+    }
+  }
+});
+
+renderer.domElement.addEventListener('pointerleave', () => {
+  splatUniformsProto.hasCursorFocus = false;
+  cursorRobot.visible = false;
+  syncLocalCutUniforms();
+});
+
+renderer.domElement.addEventListener('pointerup', (ev) => {
+  if (dragHandle) {
+    const changedId = dragHandle.routeId;
+    dragHandle = null;
+    controls.enabled = true;
+    try { renderer.domElement.releasePointerCapture(ev.pointerId); } catch (_) {}
+    syncUpdate(changedId);
+    return;
+  }
+
+  // Quick click on another route's 3D ribbon selects that route
+  if (Math.hypot(ev.clientX - pointerDownPos.x, ev.clientY - pointerDownPos.y) < 4 && !drawMode) {
+    updatePointerNDC(ev);
+    raycaster.setFromCamera(pointerNDC, camera);
+    const rHits = raycaster.intersectObjects(routeGroup.children, false);
+    for (const h of rHits) {
+      if (h.object.userData && h.object.userData.routeId && h.object.userData.routeId !== selectedId) {
+        selectedId = h.object.userData.routeId;
+        rebuildSidebar();
+        rebuild3DRoutes();
+        updateStationSliderRange();
+        break;
+      }
+    }
+  }
+});
+
+// Double-click on road Focuses camera smoothly onto that spot!
+renderer.domElement.addEventListener('dblclick', (ev) => {
+  if (drawMode) return;
+  const pt = raycastTrailGround(ev);
+  if (pt) {
+    smoothFocusAt(pt.x, pt.y, pt.z);
+  }
+});
+
+// ---------------- Along-Route Camera Scrubber & Auto-Tour ----------------
+let playingTour = false;
+let currentStationM = 0.0;
+
+function updateStationSliderRange() {
+  const sel = routes.find(r => r.id === selectedId);
+  const rng = document.getElementById('rng-station');
+  if (sel && sel.s && sel.s.length > 1) {
+    rng.max = sel.s[sel.s.length - 1].toFixed(1);
+  }
+}
+
+function poseAtStation(route, sTarget) {
+  if (!route || !route.xyz || !route.s || route.xyz.length < 2) return null;
+  const sArr = route.s;
+  let k = 0;
+  while (k < sArr.length - 2 && sArr[k + 1] < sTarget) k++;
+  const s0 = sArr[k], s1 = sArr[k + 1];
+  const t = s1 > s0 ? Math.max(0, Math.min(1, (sTarget - s0) / (s1 - s0))) : 0;
+  const p0 = route.xyz[k], p1 = route.xyz[k + 1];
+  const x = p0[0] + (p1[0] - p0[0]) * t;
+  const y = p0[1] + (p1[1] - p0[1]) * t;
+  const z = p0[2] + (p1[2] - p0[2]) * t;
+  const yaw = route.yaw ? route.yaw[k] : Math.atan2(p1[1] - p0[1], p1[0] - p0[0]);
+  const ok = route.centre_ok ? route.centre_ok[k] : true;
+  return { x, y, z, yaw, ok };
+}
+
+function applyStationCamera(sVal) {
+  const sel = routes.find(r => r.id === selectedId) || routes[0];
+  if (!sel) return;
+  currentStationM = sVal;
+  document.getElementById('rng-station').value = sVal;
+  document.getElementById('lbl-station').textContent = `${sVal.toFixed(1)} m`;
+
+  const pose = poseAtStation(sel, sVal);
+  if (!pose) return;
+
+  splatUniformsProto.hasCursorFocus = false;
+  splatUniformsProto.cutCenter.set(pose.x, pose.y);
+
+  tourRobot.visible = document.getElementById('chk-m1box').checked;
+  tourRobot.position.set(pose.x, pose.y, pose.z);
+  tourRobot.rotation.z = pose.yaw;
+  tourRobot.userData.bodyMat.color.setHex(pose.ok ? 0x38bdf8 : 0xef4444);
+
+  const mode = document.getElementById('sel-cam-mode').value;
+  const fx = Math.cos(pose.yaw), fy = Math.sin(pose.yaw);
+  if (mode === 'chase') {
+    controls.target.set(pose.x + fx * 2.6, pose.y + fy * 2.6, pose.z + 0.6);
+    camera.position.set(pose.x - fx * 6.5, pose.y - fy * 6.5, pose.z + 5.2);
+  } else if (mode === 'fpv') {
+    controls.target.set(pose.x + fx * 6.0, pose.y + fy * 6.0, pose.z + 0.55);
+    camera.position.set(pose.x - fx * 1.0, pose.y - fy * 1.0, pose.z + 1.25);
+  } else {
+    controls.target.set(pose.x, pose.y, pose.z);
+    camera.position.set(pose.x - fx * 2.0, pose.y - fy * 2.0, pose.z + 22.0);
+  }
+  controls.update();
+  requestSplatSort(true);
+  drawMinimap();
+}
+
+window.jumpToStation = (sVal) => {
+  playingTour = false;
+  document.getElementById('btn-play').textContent = '▶️ 自动跟车';
+  applyStationCamera(sVal);
+};
+
+window.jumpToEnd = () => {
+  const sel = routes.find(r => r.id === selectedId) || routes[0];
+  const endS = (sel && sel.s && sel.s.length > 1) ? sel.s[sel.s.length - 1] : 720;
+  window.jumpToStation(endS);
+};
+
+window.togglePlayTour = () => {
+  playingTour = !playingTour;
+  document.getElementById('btn-play').textContent = playingTour ? '⏸️ 暂停跟车' : '▶️ 自动跟车';
+  if (playingTour) cursorRobot.visible = false;
+};
+
+window.flyOverview = () => {
+  playingTour = false;
+  splatUniformsProto.hasCursorFocus = false;
+  document.getElementById('btn-play').textContent = '▶️ 自动跟车';
+  // Frame the entire uncropped 370m x 340m 3DGS park & mountain
+  controls.target.set(-95, 82, 12);
+  camera.position.set(-95, -210, 260);
+  controls.update();
+  requestSplatSort(true);
+  drawMinimap();
+};
+
+window.alignOfficialEndpoints = () => {
+  if (!referenceV9 || !referenceV9.xyz || referenceV9.xyz.length < 10) {
+    setStatus('未找到官方 v9 参考起终点数据', true);
+    return;
+  }
+  // First and last M1-feasible official stations on forward/map.npz (s=0.60m before route_start=2.0m, and s=721.429m official finish gate)
+  const startXY = [-5.956, -15.050];
+  const endXY = [-28.940, 124.939];
+
+  pushUndo();
+  let touched = 0;
+  for (const r of routes) {
+    const pts = r.control_points;
+    if (!pts || pts.length < 2) continue;
+    const pFirst = pts[0];
+    const pLast = pts[pts.length - 1];
+    const dFwdStart = Math.hypot(pFirst[0] - startXY[0], pFirst[1] - startXY[1]);
+    const dFwdEnd = Math.hypot(pLast[0] - endXY[0], pLast[1] - endXY[1]);
+    const dRevStart = Math.hypot(pFirst[0] - endXY[0], pFirst[1] - endXY[1]);
+    const dRevEnd = Math.hypot(pLast[0] - startXY[0], pLast[1] - startXY[1]);
+
+    if (dFwdStart < 6.0 && dFwdEnd < 6.0) {
+      if (dFwdStart > 0.30) pts.unshift([...startXY]);
+      else pts[0] = [...startXY];
+      if (dFwdEnd > 0.30) pts.push([...endXY]);
+      else pts[pts.length - 1] = [...endXY];
+      touched++;
+    } else if (dRevStart < 6.0 && dRevEnd < 6.0) {
+      if (dRevStart > 0.30) pts.unshift([...endXY]);
+      else pts[0] = [...endXY];
+      if (dRevEnd > 0.30) pts.push([...startXY]);
+      else pts[pts.length - 1] = [...startXY];
+      touched++;
+    }
+  }
+  if (!touched) {
+    undoStack.pop();
+    setStatus('当前路线首尾距离官方起终点超过 6m，未自动改动', true);
+    return;
+  }
+  syncUpdate(null);
+  setStatus(`✅ 已将 ${touched} 条路线首尾精确对齐官方可行起点 (s=0.6m) 与官方终点门 (s=721.43m)，可按 Ctrl+Z 撤销`);
+};
+
+// ---- Training failure overlay (eval end poses + last ~30s trajectory, world frame) ----
+const FAILURE_MARKS = [{"ver":"v4","leg":0,"reason":"stuck","s_start":0.68,"s_end":3.34,"s_max":3.43,"xyz":[-8.595,-16.065,0.255],"lat":0.78,"traj":[[-8.56,-16.04,0.29],[-8.55,-16.06,0.27],[-8.51,-16.08,0.26],[-8.53,-16.08,0.24],[-8.57,-16.06,0.25],[-8.63,-16.04,0.27],[-8.64,-16.05,0.25],[-8.57,-16.08,0.25],[-8.52,-16.09,0.23],[-8.56,-16.07,0.21],[-8.59,-16.06,0.24],[-8.57,-16.07,0.25],[-8.52,-16.09,0.24],[-8.54,-16.07,0.24],[-8.63,-16.05,0.26],[-8.61,-16.06,0.25],[-8.54,-16.08,0.25],[-8.57,-16.06,0.24],[-8.62,-16.05,0.27],[-8.63,-16.04,0.27],[-8.65,-16.03,0.26],[-8.64,-16.04,0.26],[-8.6,-16.06,0.25],[-8.61,-16.06,0.25],[-8.66,-16.05,0.26],[-8.67,-16.04,0.26],[-8.67,-16.05,0.26],[-8.64,-16.06,0.26],[-8.66,-16.05,0.25],[-8.68,-16.05,0.26],[-8.64,-16.06,0.26],[-8.61,-16.07,0.24],[-8.56,-16.07,0.23],[-8.63,-16.05,0.24],[-8.63,-16.05,0.26],[-8.57,-16.07,0.26],[-8.56,-16.07,0.25],[-8.59,-16.06,0.26],[-8.64,-16.04,0.27],[-8.62,-16.05,0.26],[-8.6,-16.06,0.25],[-8.56,-16.07,0.24],[-8.58,-16.06,0.25],[-8.63,-16.05,0.27],[-8.62,-16.05,0.26],[-8.58,-16.07,0.25],[-8.56,-16.07,0.24],[-8.61,-16.05,0.26],[-8.64,-16.05,0.26],[-8.63,-16.05,0.27]]},{"ver":"v4","leg":1,"reason":"off_route","s_start":4.54,"s_end":3.72,"s_max":4.77,"xyz":[-8.634,-18.549,-0.343],"lat":3.24,"traj":[[-9.94,-15.13,0.35],[-9.98,-15.18,0.37],[-10.1,-15.39,0.39],[-10.1,-15.5,0.39],[-9.99,-15.7,0.35],[-9.89,-15.98,0.34],[-9.91,-16.12,0.34],[-9.88,-16.11,0.34],[-9.92,-16.12,0.34],[-9.87,-16.11,0.35],[-9.87,-16.11,0.34],[-9.9,-16.11,0.34],[-9.88,-16.11,0.35],[-9.88,-16.11,0.33],[-9.88,-16.1,0.34],[-9.82,-16.13,0.34],[-9.85,-16.14,0.35],[-9.85,-16.18,0.36],[-9.79,-16.19,0.36],[-9.69,-16.21,0.37],[-9.73,-16.21,0.37],[-9.76,-16.18,0.38],[-9.63,-16.17,0.35],[-9.39,-16.26,0.21],[-9.26,-16.34,0.15],[-9.13,-16.54,-0.06],[-9.03,-16.67,-0.14],[-9.01,-16.75,-0.22],[-8.97,-16.84,-0.22],[-8.88,-16.94,-0.25],[-8.8,-17.11,-0.29],[-8.74,-17.32,-0.32],[-8.71,-17.51,-0.34],[-8.7,-17.67,-0.33],[-8.67,-17.82,-0.35],[-8.66,-17.96,-0.35],[-8.64,-18.1,-0.34],[-8.64,-18.27,-0.33],[-8.61,-18.46,-0.34]]},{"ver":"v4","leg":11,"reason":"off_route","s_start":500.51,"s_end":539.82,"s_max":539.82,"xyz":[-130.048,140.069,29.025],"lat":-3.21,"traj":[[-135.62,138.34,29.77],[-135.41,138.58,29.75],[-135.15,138.69,29.75],[-134.9,138.85,29.7],[-134.73,138.99,29.64],[-134.57,139.1,29.59],[-134.43,139.11,29.59],[-134.26,139.19,29.54],[-134.12,139.27,29.49],[-134.02,139.31,29.48],[-133.88,139.38,29.45],[-133.81,139.42,29.46],[-133.56,139.45,29.38],[-133.39,139.53,29.33],[-133.26,139.57,29.31],[-133.09,139.56,29.29],[-132.98,139.61,29.29],[-132.8,139.67,29.25],[-132.58,139.67,29.22],[-132.43,139.75,29.18],[-132.24,139.79,29.16],[-132.07,139.73,29.14],[-131.88,139.71,29.13],[-131.65,139.77,29.1],[-131.48,139.79,29.08],[-131.31,139.75,29.06],[-131.19,139.69,29.06],[-131.09,139.63,29.05],[-130.88,139.59,29.03],[-130.63,139.64,29.03],[-130.6,139.68,29.02],[-130.6,139.78,29.03],[-130.48,139.87,29.07],[-130.42,139.94,29.09],[-130.36,139.96,29.12],[-130.35,139.97,29.13],[-130.35,139.97,29.14],[-130.37,140.0,29.14],[-130.47,139.94,29.07],[-130.43,139.88,29.06],[-130.43,139.87,29.06],[-130.39,139.93,29.07],[-130.44,140.01,29.05],[-130.41,140.08,29.03],[-130.31,140.14,29.02],[-130.3,140.12,29.04],[-130.32,140.16,29.04],[-130.32,140.11,29.03],[-130.22,140.11,29.03],[-130.09,140.1,28.99]]},{"ver":"v4","leg":15,"reason":"overturned_or_low","s_start":650.21,"s_end":676.1,"s_max":676.1,"xyz":[-61.587,134.618,10.287],"lat":-1.28,"traj":[[-67.3,140.73,10.07],[-67.1,140.43,10.1],[-66.91,140.15,10.15],[-66.67,139.87,10.18],[-66.47,139.64,10.21],[-66.26,139.4,10.25],[-66.09,139.23,10.26],[-65.98,139.08,10.29],[-65.86,138.9,10.31],[-65.76,138.7,10.34],[-65.62,138.49,10.36],[-65.45,138.21,10.4],[-65.3,137.9,10.44],[-65.24,137.75,10.46],[-65.17,137.59,10.49],[-65.12,137.38,10.52],[-65.04,137.22,10.55],[-64.99,137.02,10.59],[-64.94,136.84,10.65],[-64.89,136.69,10.69],[-64.83,136.53,10.72],[-64.76,136.43,10.75],[-64.69,136.26,10.8],[-64.57,136.16,10.81],[-64.47,136.07,10.82],[-64.39,135.98,10.84],[-64.31,135.91,10.86],[-64.21,135.89,10.84],[-64.14,135.79,10.86],[-64.04,135.62,10.89],[-63.91,135.52,10.9],[-63.81,135.46,10.9],[-63.72,135.44,10.9],[-63.54,135.48,10.85],[-63.3,135.46,10.81],[-63.09,135.37,10.71],[-62.86,135.34,10.48],[-62.71,135.43,10.41],[-62.59,135.43,10.39],[-62.46,135.34,10.32],[-62.38,135.32,10.28],[-62.2,135.27,10.26],[-62.22,135.16,10.29],[-62.16,135.06,10.32],[-62.18,134.99,10.33],[-61.95,134.75,10.35],[-61.86,134.62,10.36],[-61.69,134.66,10.3],[-61.63,134.68,10.29],[-61.63,134.64,10.31]]},{"ver":"v4","leg":16,"reason":"stuck","s_start":683.31,"s_end":693.26,"s_max":693.35,"xyz":[-49.184,124.686,8.347],"lat":-0.32,"traj":[[-49.05,124.79,8.28],[-49.08,124.75,8.3],[-49.18,124.75,8.39],[-49.17,124.69,8.34],[-49.17,124.69,8.35],[-49.17,124.68,8.34],[-49.17,124.62,8.34],[-49.18,124.66,8.34],[-49.17,124.64,8.33],[-49.18,124.65,8.33],[-49.18,124.68,8.33],[-49.19,124.69,8.33],[-49.18,124.68,8.33],[-49.17,124.63,8.32],[-49.18,124.66,8.33],[-49.17,124.6,8.32],[-49.19,124.7,8.33],[-49.2,124.71,8.33],[-49.17,124.69,8.32],[-49.16,124.67,8.31],[-49.15,124.63,8.31],[-49.16,124.69,8.32],[-49.2,124.74,8.32],[-49.19,124.72,8.31],[-49.17,124.7,8.31],[-49.17,124.69,8.31],[-49.19,124.73,8.3],[-49.21,124.75,8.31],[-49.19,124.73,8.31],[-49.17,124.7,8.31],[-49.16,124.68,8.31],[-49.16,124.68,8.32],[-49.16,124.65,8.31],[-49.19,124.73,8.32],[-49.17,124.71,8.31],[-49.15,124.69,8.31],[-49.15,124.69,8.31],[-49.15,124.67,8.31],[-49.2,124.75,8.31],[-49.19,124.74,8.31],[-49.17,124.71,8.31],[-49.15,124.68,8.31],[-49.17,124.7,8.31],[-49.19,124.73,8.31],[-49.21,124.75,8.31],[-49.18,124.71,8.31],[-49.16,124.66,8.31],[-49.15,124.61,8.31],[-49.16,124.62,8.32],[-49.17,124.62,8.33]]},{"ver":"v4","leg":17,"reason":"overturned_or_low","s_start":695.8,"s_end":706.9,"s_max":706.97,"xyz":[-38.723,113.721,3.676],"lat":-2.46,"traj":[[-42.89,116.7,5.43],[-42.79,116.55,5.37],[-42.77,116.43,5.31],[-42.71,116.39,5.28],[-42.66,116.36,5.3],[-42.58,116.3,5.24],[-42.54,116.26,5.22],[-42.41,116.21,5.23],[-42.29,116.07,5.16],[-42.23,116.01,5.11],[-42.03,116.0,5.07],[-41.92,115.86,5.04],[-41.96,115.72,5.05],[-41.89,115.64,5.06],[-41.8,115.6,5.04],[-41.66,115.48,5.0],[-41.52,115.41,4.97],[-41.49,115.28,4.95],[-41.46,115.17,4.97],[-41.45,115.13,4.99],[-41.31,115.07,4.96],[-41.17,114.98,4.95],[-41.04,114.92,4.95],[-40.92,114.77,4.97],[-40.8,114.65,4.85],[-40.63,114.56,4.71],[-40.39,114.54,4.58],[-40.14,114.54,4.44],[-39.94,114.59,4.31],[-39.75,114.56,4.22],[-39.59,114.52,4.13],[-39.44,114.48,4.09],[-39.31,114.37,3.99],[-39.28,114.35,3.97],[-39.24,114.29,3.96],[-39.21,114.3,3.98],[-39.22,114.28,4.01],[-39.22,114.2,4.01],[-39.13,114.05,3.92],[-39.03,113.97,3.89],[-38.92,113.9,3.83],[-38.83,113.93,3.77],[-38.7,113.87,3.69],[-38.75,113.8,3.69],[-38.73,113.76,3.67],[-38.71,113.75,3.65],[-38.69,113.75,3.66],[-38.68,113.79,3.66],[-38.73,113.75,3.68],[-38.73,113.73,3.68]]},{"ver":"v4","leg":18,"reason":"overturned_or_low","s_start":709.08,"s_end":710.77,"s_max":710.77,"xyz":[-34.95,117.722,1.791],"lat":-2.3,"traj":[[-37.93,117.48,3.19],[-37.9,117.51,3.22],[-37.78,117.6,3.22],[-37.63,117.59,3.16],[-37.47,117.63,3.11],[-37.31,117.7,3.07],[-37.16,117.67,3.05],[-36.98,117.51,2.84],[-36.84,117.53,2.74],[-36.67,117.49,2.65],[-36.56,117.5,2.56],[-36.41,117.49,2.5],[-36.31,117.43,2.46],[-36.17,117.45,2.39],[-36.03,117.44,2.32],[-35.89,117.41,2.27],[-35.8,117.41,2.24],[-35.68,117.55,2.24],[-35.51,117.69,2.14],[-35.3,117.63,2.0],[-35.15,117.65,1.96],[-35.09,117.71,1.92],[-34.95,117.72,1.79]]},{"ver":"v4","leg":19,"reason":"stuck","s_start":716.17,"s_end":716.66,"s_max":718.53,"xyz":[-32.135,121.674,1.335],"lat":-0.42,"traj":[[-30.09,122.77,1.38],[-29.88,122.75,1.37],[-29.76,122.73,1.37],[-29.69,122.75,1.38],[-29.59,122.75,1.37],[-29.54,122.74,1.38],[-29.59,122.71,1.39],[-29.82,122.55,1.38],[-30.07,122.36,1.4],[-30.25,122.17,1.41],[-30.48,122.13,1.42],[-30.78,122.0,1.42],[-31.14,121.88,1.41],[-31.43,121.78,1.39],[-31.75,121.64,1.37],[-32.0,121.56,1.32],[-32.1,121.51,1.28],[-32.14,121.46,1.28],[-32.14,121.52,1.32],[-32.15,121.48,1.32],[-32.15,121.46,1.31],[-32.14,121.45,1.3],[-32.12,121.51,1.34],[-32.14,121.47,1.33],[-32.14,121.46,1.31],[-32.12,121.5,1.32],[-32.13,121.46,1.31],[-32.13,121.49,1.32],[-32.14,121.47,1.32],[-32.13,121.48,1.32],[-32.13,121.54,1.35],[-32.13,121.57,1.35],[-32.13,121.52,1.34],[-32.13,121.47,1.31],[-32.15,121.41,1.25],[-32.13,121.48,1.29],[-32.14,121.47,1.31],[-32.14,121.53,1.36],[-32.13,121.56,1.36],[-32.13,121.54,1.35],[-32.13,121.52,1.34],[-32.12,121.56,1.35],[-32.11,121.57,1.35],[-32.12,121.55,1.35],[-32.13,121.61,1.37],[-32.13,121.59,1.35],[-32.12,121.53,1.34],[-32.11,121.6,1.36],[-32.12,121.7,1.36],[-32.13,121.72,1.36]]},{"ver":"v4","leg":20,"reason":"overturned_or_low","s_start":719.94,"s_end":722.12,"s_max":722.12,"xyz":[-28.239,124.557,0.748],"lat":-0.42,"traj":[[-30.34,124.54,1.39],[-30.25,124.59,1.4],[-30.06,124.61,1.4],[-29.76,124.58,1.37],[-29.45,124.62,1.36],[-29.18,124.65,1.36],[-28.92,124.58,1.35],[-28.74,124.61,1.28],[-28.57,124.54,1.2]]},{"ver":"v41","leg":0,"reason":"stuck","s_start":0.68,"s_end":3.73,"s_max":3.76,"xyz":[-8.896,-16.682,-0.173],"lat":1.36,"traj":[[-8.51,-16.06,0.24],[-8.61,-16.11,0.2],[-8.66,-16.12,0.19],[-8.75,-16.21,0.13],[-8.77,-16.24,0.11],[-8.89,-16.42,0.0],[-8.94,-16.53,-0.03],[-8.93,-16.54,-0.04],[-8.92,-16.56,-0.06],[-8.89,-16.58,-0.09],[-8.89,-16.57,-0.1],[-8.9,-16.56,-0.11],[-8.88,-16.58,-0.13],[-8.9,-16.57,-0.12],[-8.92,-16.55,-0.1],[-8.93,-16.56,-0.09],[-8.92,-16.57,-0.09],[-8.88,-16.59,-0.11],[-8.87,-16.59,-0.12],[-8.85,-16.61,-0.13],[-8.83,-16.62,-0.14],[-8.83,-16.62,-0.15],[-8.84,-16.62,-0.08],[-8.83,-16.63,-0.11],[-8.78,-16.65,-0.18],[-8.75,-16.66,-0.2],[-8.77,-16.65,-0.2],[-8.78,-16.65,-0.2],[-8.8,-16.65,-0.2],[-8.82,-16.64,-0.19],[-8.84,-16.64,-0.16],[-8.85,-16.62,-0.11],[-8.85,-16.62,-0.12],[-8.83,-16.63,-0.14],[-8.84,-16.63,-0.14],[-8.83,-16.63,-0.15],[-8.84,-16.63,-0.15],[-8.84,-16.62,-0.15],[-8.86,-16.64,-0.16],[-8.84,-16.61,-0.14],[-8.83,-16.63,-0.14],[-8.82,-16.65,-0.19],[-8.81,-16.65,-0.2],[-8.83,-16.64,-0.2],[-8.82,-16.65,-0.21],[-8.82,-16.65,-0.2],[-8.82,-16.65,-0.2],[-8.87,-16.65,-0.16],[-8.89,-16.65,-0.13],[-8.89,-16.67,-0.16]]},{"ver":"v41","leg":1,"reason":"off_route","s_start":4.52,"s_end":3.63,"s_max":5.01,"xyz":[-8.555,-18.517,-0.346],"lat":3.22,"traj":[[-10.05,-15.92,0.35],[-10.04,-15.93,0.35],[-10.1,-15.89,0.35],[-10.14,-15.86,0.35],[-10.17,-15.88,0.36],[-10.12,-15.89,0.33],[-10.16,-15.87,0.36],[-10.2,-15.88,0.41],[-10.2,-15.92,0.39],[-10.18,-15.95,0.41],[-10.15,-15.92,0.39],[-10.12,-15.97,0.38],[-10.05,-16.08,0.38],[-9.93,-16.18,0.37],[-9.8,-16.18,0.37],[-9.75,-16.18,0.36],[-9.67,-16.16,0.36],[-9.55,-16.19,0.37],[-9.47,-16.2,0.37],[-9.45,-16.19,0.37],[-9.44,-16.19,0.36],[-9.42,-16.2,0.37],[-9.42,-16.19,0.38],[-9.43,-16.18,0.37],[-9.42,-16.17,0.37],[-9.44,-16.17,0.36],[-9.51,-16.16,0.35],[-9.55,-16.15,0.35],[-9.58,-16.15,0.36],[-9.58,-16.15,0.36],[-9.55,-16.14,0.36],[-9.59,-16.15,0.36],[-9.64,-16.13,0.35],[-9.57,-16.14,0.31],[-9.57,-16.25,0.21],[-9.53,-16.41,0.13],[-9.42,-16.48,0.1],[-9.25,-16.61,-0.02],[-9.2,-16.67,-0.04],[-9.12,-16.71,-0.08],[-9.0,-16.79,-0.2],[-8.89,-16.92,-0.26],[-8.78,-17.01,-0.28],[-8.71,-17.21,-0.33],[-8.66,-17.45,-0.34],[-8.61,-17.62,-0.35],[-8.58,-17.83,-0.36],[-8.58,-18.02,-0.36],[-8.55,-18.19,-0.35],[-8.57,-18.4,-0.35]]},{"ver":"v41","leg":11,"reason":"off_route","s_start":500.52,"s_end":539.62,"s_max":539.81,"xyz":[-130.15,139.472,29.025],"lat":-3.2,"traj":[[-135.05,139.24,29.59],[-134.85,139.31,29.56],[-134.68,139.39,29.52],[-134.52,139.43,29.5],[-134.31,139.5,29.46],[-134.14,139.57,29.43],[-134.0,139.56,29.42],[-133.84,139.59,29.42],[-133.67,139.65,29.37],[-133.46,139.7,29.33],[-133.3,139.73,29.3],[-133.14,139.78,29.28],[-132.96,139.81,29.26],[-132.75,139.84,29.23],[-132.57,139.95,29.19],[-132.41,139.98,29.18],[-132.17,139.95,29.14],[-131.83,139.99,29.12],[-131.69,139.95,29.11],[-131.6,139.94,29.09],[-131.36,139.97,29.08],[-131.08,140.05,29.07],[-130.95,140.04,29.07],[-130.91,140.01,29.07],[-130.82,139.91,29.05],[-130.76,139.9,29.04],[-130.73,139.86,29.03],[-130.67,139.82,29.03],[-130.6,139.77,29.03],[-130.59,139.65,29.04],[-130.47,139.56,29.03],[-130.42,139.61,29.03],[-130.42,139.61,29.02],[-130.41,139.61,29.03],[-130.41,139.6,29.04],[-130.41,139.6,29.04],[-130.41,139.6,29.05],[-130.41,139.59,29.06],[-130.41,139.6,29.05],[-130.41,139.6,29.04],[-130.41,139.59,29.04],[-130.33,139.52,29.02],[-130.32,139.51,29.03],[-130.32,139.52,29.03],[-130.32,139.56,29.01],[-130.27,139.57,29.01],[-130.26,139.57,29.01],[-130.26,139.57,29.01],[-130.19,139.54,29.02],[-130.16,139.49,29.03]]},{"ver":"v41","leg":15,"reason":"stuck","s_start":650.21,"s_end":677.68,"s_max":677.92,"xyz":[-60.745,133.198,10.409],"lat":-2.47,"traj":[[-60.73,132.92,10.47],[-60.74,132.96,10.48],[-60.77,133.02,10.49],[-60.75,133.01,10.5],[-60.7,132.98,10.49],[-60.67,132.98,10.5],[-60.66,133.07,10.4],[-60.67,133.11,10.41],[-60.71,133.13,10.43],[-60.73,133.18,10.43],[-60.75,133.21,10.4],[-60.76,133.21,10.41],[-60.76,133.22,10.42],[-60.77,133.21,10.4],[-60.75,133.19,10.43],[-60.74,133.17,10.41],[-60.73,133.18,10.43],[-60.78,133.22,10.38],[-60.77,133.19,10.4],[-60.73,133.17,10.42],[-60.75,133.22,10.4],[-60.75,133.18,10.4],[-60.71,133.16,10.42],[-60.73,133.18,10.43],[-60.75,133.18,10.44],[-60.73,133.15,10.43],[-60.73,133.14,10.45],[-60.75,133.18,10.42],[-60.77,133.22,10.41],[-60.74,133.19,10.4],[-60.76,133.22,10.42],[-60.77,133.21,10.39],[-60.78,133.2,10.4],[-60.8,133.24,10.43],[-60.82,133.26,10.46],[-60.78,133.2,10.44],[-60.74,133.17,10.42],[-60.75,133.21,10.39],[-60.74,133.19,10.4],[-60.74,133.19,10.41],[-60.72,133.14,10.43],[-60.74,133.15,10.43],[-60.73,133.15,10.43],[-60.72,133.15,10.44],[-60.74,133.21,10.41],[-60.76,133.21,10.39],[-60.75,133.19,10.4],[-60.74,133.18,10.41],[-60.75,133.21,10.41],[-60.74,133.16,10.44]]},{"ver":"v41","leg":16,"reason":"stuck","s_start":683.32,"s_end":693.27,"s_max":693.35,"xyz":[-49.167,124.687,8.312],"lat":-0.31,"traj":[[-49.16,124.69,8.31],[-49.18,124.72,8.31],[-49.18,124.72,8.31],[-49.19,124.72,8.31],[-49.17,124.7,8.31],[-49.15,124.65,8.31],[-49.16,124.64,8.31],[-49.16,124.64,8.31],[-49.16,124.66,8.32],[-49.14,124.67,8.3],[-49.13,124.65,8.31],[-49.14,124.65,8.31],[-49.15,124.63,8.31],[-49.16,124.64,8.32],[-49.16,124.62,8.32],[-49.16,124.64,8.32],[-49.17,124.67,8.33],[-49.19,124.73,8.32],[-49.2,124.74,8.32],[-49.19,124.73,8.32],[-49.16,124.65,8.31],[-49.16,124.62,8.31],[-49.16,124.62,8.32],[-49.17,124.6,8.32],[-49.17,124.64,8.35],[-49.17,124.63,8.35],[-49.18,124.68,8.33],[-49.18,124.68,8.33],[-49.17,124.67,8.33],[-49.18,124.69,8.33],[-49.19,124.71,8.33],[-49.2,124.72,8.33],[-49.2,124.73,8.34],[-49.19,124.7,8.34],[-49.19,124.69,8.34],[-49.17,124.64,8.32],[-49.17,124.61,8.32],[-49.17,124.6,8.32],[-49.18,124.67,8.34],[-49.18,124.71,8.32],[-49.15,124.68,8.31],[-49.16,124.69,8.3],[-49.17,124.7,8.31],[-49.15,124.65,8.31],[-49.15,124.65,8.32],[-49.16,124.66,8.31],[-49.16,124.64,8.31],[-49.17,124.68,8.31],[-49.18,124.7,8.32],[-49.18,124.7,8.31]]},{"ver":"v41","leg":17,"reason":"overturned_or_low","s_start":695.91,"s_end":706.83,"s_max":706.83,"xyz":[-38.79,113.538,3.678],"lat":-2.61,"traj":[[-42.27,116.08,5.15],[-42.2,116.04,5.12],[-42.03,116.01,5.07],[-41.88,115.89,5.04],[-41.83,115.73,4.98],[-41.8,115.65,4.96],[-41.73,115.59,4.95],[-41.64,115.53,4.93],[-41.56,115.43,4.96],[-41.47,115.35,4.94],[-41.37,115.29,4.92],[-41.29,115.18,4.91],[-41.29,115.14,4.9],[-41.26,115.13,4.91],[-41.17,115.09,4.94],[-41.08,115.01,4.96],[-40.98,115.04,4.87],[-40.89,115.04,4.81],[-40.85,115.03,4.79],[-40.81,115.01,4.77],[-40.71,115.05,4.7],[-40.66,115.03,4.69],[-40.59,115.02,4.67],[-40.43,115.0,4.56],[-40.27,114.9,4.45],[-40.13,114.81,4.36],[-40.05,114.7,4.32],[-39.93,114.64,4.27],[-39.82,114.56,4.23],[-39.75,114.48,4.2],[-39.61,114.39,4.13],[-39.56,114.34,4.1],[-39.51,114.27,4.09],[-39.44,114.21,4.05],[-39.38,114.17,4.02],[-39.38,114.15,4.04],[-39.3,114.15,4.01],[-39.28,114.14,4.01],[-39.24,114.14,4.01],[-39.19,114.0,3.98],[-39.13,113.96,3.94],[-39.07,113.87,3.9],[-39.05,113.89,3.91],[-39.01,113.82,3.88],[-38.97,113.73,3.82],[-38.9,113.71,3.74],[-38.83,113.74,3.74],[-38.84,113.69,3.73],[-38.81,113.62,3.7],[-38.82,113.59,3.69]]},{"ver":"v41","leg":18,"reason":"overturned_or_low","s_start":709.08,"s_end":712.09,"s_max":712.09,"xyz":[-34.401,118.424,1.419],"lat":-2.37,"traj":[[-37.94,117.48,3.21],[-37.91,117.5,3.22],[-37.77,117.6,3.21],[-37.65,117.7,3.14],[-37.58,117.74,3.08],[-37.49,117.82,3.03],[-37.42,117.86,3.01],[-37.29,117.88,3.02],[-37.18,117.9,2.94],[-37.12,117.91,2.9],[-36.99,117.87,2.81],[-36.83,117.82,2.72],[-36.67,117.79,2.65],[-36.59,117.82,2.57],[-36.46,117.85,2.48],[-36.35,117.86,2.41],[-36.23,117.88,2.37],[-36.09,117.9,2.33],[-35.95,117.91,2.27],[-35.83,118.0,2.22],[-35.67,118.04,2.14],[-35.56,118.06,2.1],[-35.47,118.08,2.08],[-35.3,118.09,1.94],[-35.25,118.15,1.92],[-35.0,118.17,1.87],[-34.9,118.26,1.82],[-34.83,118.3,1.81],[-34.75,118.29,1.73],[-34.72,118.29,1.72],[-34.54,118.34,1.6]]},{"ver":"v41","leg":19,"reason":"reverse","s_start":716.17,"s_end":715.7,"s_max":719.11,"xyz":[-32.908,120.653,0.789],"lat":-1.22,"traj":[[-32.77,122.02,1.35],[-32.69,122.04,1.38],[-32.41,122.18,1.39],[-32.1,122.35,1.39],[-31.84,122.52,1.39],[-31.59,122.75,1.39],[-31.3,122.91,1.39],[-31.01,123.0,1.39],[-30.65,123.1,1.39],[-30.38,123.22,1.38],[-30.13,123.23,1.37],[-30.01,123.2,1.37],[-29.9,123.17,1.37],[-29.81,123.13,1.36],[-29.75,123.05,1.36],[-29.74,122.96,1.37],[-29.83,122.86,1.38],[-30.08,122.67,1.39],[-30.35,122.39,1.41],[-30.54,122.29,1.41],[-30.78,122.22,1.42],[-31.06,122.03,1.41],[-31.32,121.88,1.39],[-31.61,121.77,1.38],[-31.91,121.61,1.35],[-32.1,121.51,1.29],[-32.1,121.51,1.29],[-32.1,121.53,1.31],[-32.17,121.46,1.3],[-32.25,121.4,1.24],[-32.3,121.35,1.2],[-32.3,121.35,1.22],[-32.31,121.36,1.24],[-32.38,121.38,1.19],[-32.4,121.34,1.19],[-32.41,121.38,1.19],[-32.41,121.33,1.18],[-32.42,121.33,1.2],[-32.39,121.33,1.2],[-32.41,121.36,1.2],[-32.42,121.33,1.19],[-32.39,121.01,1.08],[-32.91,120.65,0.79]]},{"ver":"v41","leg":20,"reason":"overturned_or_low","s_start":719.94,"s_end":722.11,"s_max":722.11,"xyz":[-28.227,123.977,0.778],"lat":-1.0,"traj":[[-30.34,124.53,1.39],[-30.25,124.59,1.4],[-30.09,124.63,1.4],[-29.82,124.61,1.38],[-29.48,124.68,1.36],[-29.2,124.71,1.36],[-29.05,124.68,1.36],[-28.89,124.58,1.34],[-28.73,124.57,1.28],[-28.65,124.47,1.27],[-28.59,124.27,1.25],[-28.47,124.13,1.15],[-28.41,124.04,1.09]]},{"ver":"v5","leg":0,"reason":"stuck","s_start":0.68,"s_end":7.08,"s_max":7.08,"xyz":[-12.376,-16.544,1.372],"lat":-0.52,"traj":[[-11.92,-16.35,1.21],[-12.08,-16.39,1.29],[-12.2,-16.38,1.28],[-12.25,-16.45,1.34],[-12.16,-16.55,1.27],[-12.21,-16.58,1.23],[-12.17,-16.6,1.23],[-12.21,-16.58,1.29],[-12.2,-16.58,1.25],[-12.19,-16.55,1.22],[-12.17,-16.57,1.28],[-12.13,-16.55,1.23],[-12.03,-16.57,1.22],[-11.98,-16.61,1.23],[-12.06,-16.63,1.25],[-12.1,-16.65,1.24],[-12.18,-16.64,1.23],[-12.15,-16.58,1.28],[-12.11,-16.67,1.22],[-12.06,-16.56,1.21],[-12.11,-16.45,1.26],[-12.13,-16.39,1.35],[-12.11,-16.39,1.36],[-12.17,-16.5,1.32],[-12.18,-16.58,1.21],[-12.15,-16.59,1.26],[-12.17,-16.63,1.27],[-12.15,-16.6,1.24],[-12.16,-16.62,1.24],[-12.15,-16.63,1.25],[-12.13,-16.62,1.21],[-12.15,-16.61,1.27],[-12.12,-16.62,1.23],[-12.17,-16.65,1.25],[-12.13,-16.61,1.21],[-12.14,-16.64,1.22],[-12.07,-16.6,1.22],[-11.95,-16.6,1.21],[-11.99,-16.62,1.23],[-12.1,-16.64,1.22],[-12.11,-16.62,1.21],[-12.16,-16.61,1.24],[-12.14,-16.63,1.22],[-12.15,-16.61,1.25],[-12.1,-16.63,1.24],[-12.11,-16.59,1.21],[-12.17,-16.5,1.25],[-12.19,-16.48,1.31],[-12.15,-16.53,1.34],[-12.26,-16.53,1.4]]}];
+const FAIL_COLORS = { overturned_or_low: 0xef4444, stuck: 0xf97316, off_route: 0xa855f7, reverse: 0xeab308 };
+const FAIL_NAMES = { overturned_or_low: '翻车', stuck: '卡死', off_route: '偏离', reverse: '掉头' };
+const failGroup = new THREE.Group();
+scene.add(failGroup);
+
+function makeFailLabel(text, color) {
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 64;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = 'rgba(15,23,42,0.82)';
+  ctx.fillRect(0, 0, 256, 64);
+  ctx.fillStyle = '#' + color.toString(16).padStart(6, '0');
+  ctx.font = 'bold 30px sans-serif';
+  ctx.fillText(text, 10, 43);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false }));
+  sp.scale.set(2.4, 0.6, 1);
+  sp.renderOrder = 60;
+  return sp;
+}
+
+function rebuildFailureMarks() {
+  disposeGroup(failGroup);
+  if (!document.getElementById('chk-fail').checked) return;
+  FAILURE_MARKS.forEach((m, i) => {
+    const color = FAIL_COLORS[m.reason] ?? 0xffffff;
+    const [x, y, z] = m.xyz;
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 12), new THREE.MeshBasicMaterial({ color, depthTest: false }));
+    ball.position.set(x, y, z + 0.25);
+    ball.renderOrder = 55;
+    failGroup.add(ball);
+    if (m.traj && m.traj.length >= 2) {
+      const pts = m.traj.map(p => new THREE.Vector3(p[0], p[1], p[2] + 0.12));
+      const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),
+        new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.85, depthTest: false }));
+      l.renderOrder = 54;
+      failGroup.add(l);
+    }
+    const lab = makeFailLabel(`${m.ver} ${FAIL_NAMES[m.reason] ?? m.reason} ${m.s_end.toFixed(1)}m`, color);
+    lab.position.set(x, y, z + 1.0 + (i % 3) * 0.55);
+    failGroup.add(lab);
+  });
+}
+
+(function initFailureUi() {
+  const sel = document.getElementById('sel-fail');
+  FAILURE_MARKS.forEach((m, i) => {
+    const o = document.createElement('option');
+    o.value = String(i);
+    o.textContent = `${m.ver} · ${FAIL_NAMES[m.reason] ?? m.reason} · ${m.s_end.toFixed(1)}m · 横偏${m.lat >= 0 ? '+' : ''}${m.lat}m`;
+    sel.appendChild(o);
+  });
+  sel.addEventListener('change', () => {
+    if (sel.value === '') return;
+    const m = FAILURE_MARKS[Number(sel.value)];
+    playingTour = false;
+    document.getElementById('btn-play').textContent = '▶️ 自动跟车';
+    sel.blur();
+    controls.target.set(m.xyz[0], m.xyz[1], m.xyz[2] + 0.4);
+    camera.position.set(m.xyz[0] - 4.0, m.xyz[1] - 6.0, m.xyz[2] + 9.0);
+    controls.update();
+    requestSplatSort(true);
+    drawMinimap();
+  });
+  document.getElementById('chk-fail').addEventListener('change', rebuildFailureMarks);
+  rebuildFailureMarks();
+})();
+
+function smoothFocusAt(wx, wy, wz) {
+  const offset = camera.position.clone().sub(controls.target);
+  const dist = Math.min(Math.max(offset.length(), 10.0), 32.0);
+  offset.normalize().multiplyScalar(dist);
+  if (offset.z < 4.5) offset.z = 7.5;
+  controls.target.set(wx, wy, wz + 0.4);
+  camera.position.copy(controls.target).add(offset);
+  controls.update();
+  requestSplatSort(true);
+  drawMinimap();
+}
+
+// ---------------- WASD Keyboard Flight ----------------
+const keysDown = new Set();
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  keysDown.add(e.code);
+  if (e.key === 'Enter' && drawMode) window.finishDrawRoute();
+  if (e.key === 'Escape' && drawMode) window.cancelDrawRoute();
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+    e.preventDefault();
+    window.undoEdit();
+  }
+  // Along-route scrubbing: hold Up/Down to drive forward/back (Shift = fast), Left/Right = 0.5m step,
+  // PageUp/PageDown = 25m, Home/End = start/finish, Space = toggle auto tour
+  if (STATION_KEYS.has(e.code)) {
+    e.preventDefault();
+    if (e.code === 'ArrowRight' || e.code === 'ArrowLeft') {
+      stopTourForKeys();
+      nudgeStation(e.code === 'ArrowRight' ? 0.5 : -0.5);
+    } else if (e.code === 'PageUp' || e.code === 'PageDown') {
+      stopTourForKeys();
+      nudgeStation(e.code === 'PageUp' ? 25.0 : -25.0);
+    } else if (e.code === 'Home') {
+      window.jumpToStation(0);
+    } else if (e.code === 'End') {
+      window.jumpToEnd();
+    } else if (e.code === 'Space' && !e.repeat) {
+      window.togglePlayTour();
+    } else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
+      stopTourForKeys();
+    }
+  }
+});
+window.addEventListener('keyup', (e) => keysDown.delete(e.code));
+
+const STATION_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End', 'Space']);
+
+function stopTourForKeys() {
+  if (!playingTour) return;
+  playingTour = false;
+  document.getElementById('btn-play').textContent = '▶️ 自动跟车';
+}
+
+function routeMaxStation() {
+  const sel = routes.find(r => r.id === selectedId) || routes[0];
+  return (sel && sel.s && sel.s.length > 1) ? sel.s[sel.s.length - 1] : 722;
+}
+
+function nudgeStation(ds) {
+  applyStationCamera(Math.max(0, Math.min(routeMaxStation(), currentStationM + ds)));
+}
+
+function stepStationKeys(dt) {
+  const fwd = keysDown.has('ArrowUp'), back = keysDown.has('ArrowDown');
+  if (fwd === back) return;
+  const fast = keysDown.has('ShiftLeft') || keysDown.has('ShiftRight');
+  nudgeStation((fwd ? 1 : -1) * (fast ? 12.0 : 2.0) * dt);  // 2 m/s (Shift: 12 m/s)
+}
+
+function stepKeyboardFlight(dt) {
+  if (keysDown.size === 0) return;
+  const speed = (keysDown.has('ShiftLeft') || keysDown.has('ShiftRight') ? 36.0 : 12.0) * dt;
+  const fwd = new THREE.Vector3();
+  camera.getWorldDirection(fwd);
+  fwd.z = 0;
+  if (fwd.lengthSq() > 1e-6) fwd.normalize();
+  const right = new THREE.Vector3(fwd.y, -fwd.x, 0);
+
+  const delta = new THREE.Vector3();
+  if (keysDown.has('KeyW')) delta.addScaledVector(fwd, speed);
+  if (keysDown.has('KeyS')) delta.addScaledVector(fwd, -speed);
+  if (keysDown.has('KeyD')) delta.addScaledVector(right, speed);
+  if (keysDown.has('KeyA')) delta.addScaledVector(right, -speed);
+  if (keysDown.has('KeyE')) delta.z += speed * 0.75;
+  if (keysDown.has('KeyQ')) delta.z -= speed * 0.75;
+
+  if (delta.lengthSq() > 0) {
+    camera.position.add(delta);
+    controls.target.add(delta);
+    controls.update();
+  }
+}
+
+// ---------------- UI Controls Wiring ----------------
+document.getElementById('sel-canopy-mode').addEventListener('change', (e) => {
+  const val = e.target.value;
+  splatUniformsProto.canopyMode = val === 'off' ? 0 : (val === 'local' ? 1 : 2);
+  document.getElementById('wrap-canopy-h').style.opacity = val === 'off' ? '0.4' : '1.0';
+  document.getElementById('wrap-cut-radius').style.opacity = val === 'local' ? '1.0' : '0.4';
+  syncLocalCutUniforms();
+  requestSplatSort(true);
+});
+
+document.getElementById('rng-canopy').addEventListener('input', (e) => {
+  const v = parseFloat(e.target.value);
+  splatUniformsProto.canopyCut = v;
+  document.getElementById('lbl-canopy').textContent = `${v.toFixed(2)}m`;
+  syncLocalCutUniforms();
+  if (splatUniformsProto.canopyMode === 2) {
+    requestSplatSort(true);
+  }
+});
+
+document.getElementById('rng-cut-radius').addEventListener('input', (e) => {
+  const v = parseFloat(e.target.value);
+  splatUniformsProto.cutRadius = v;
+  document.getElementById('lbl-cut-radius').textContent = `${v.toFixed(0)}m`;
+  syncLocalCutUniforms();
+});
+
+document.getElementById('rng-scale').addEventListener('input', (e) => {
+  const v = parseFloat(e.target.value);
+  splatUniformsProto.splatScale = v;
+  document.getElementById('lbl-scale').textContent = `${v.toFixed(2)}x`;
+  for (const item of splatMeshes.values()) {
+    item.mesh.material.uniforms.uSplatScale.value = v;
+  }
+});
+
+document.getElementById('rng-bright').addEventListener('input', (e) => {
+  const v = parseFloat(e.target.value);
+  splatUniformsProto.brightness = v;
+  document.getElementById('lbl-bright').textContent = `${v.toFixed(2)}x`;
+  for (const item of splatMeshes.values()) {
+    item.mesh.material.uniforms.uBrightness.value = v;
+  }
+});
+
+document.getElementById('chk-3dgs').addEventListener('change', (e) => {
+  splatGroup.visible = e.target.checked;
+  if (e.target.checked) requestSplatSort(true);
+});
+
+document.getElementById('chk-phys').addEventListener('change', (e) => {
+  if (groundMesh) groundMesh.material.opacity = e.target.checked ? 0.44 : 0.0;
+});
+
+for (const id of ['chk-corridor', 'chk-handles', 'chk-ref']) {
+  document.getElementById(id).addEventListener('change', () => rebuild3DRoutes());
+}
+document.getElementById('chk-m1box').addEventListener('change', (e) => {
+  if (!e.target.checked) {
+    cursorRobot.visible = false;
+    tourRobot.visible = false;
+  }
+});
+
+document.getElementById('rng-station').addEventListener('input', (e) => {
+  playingTour = false;
+  document.getElementById('btn-play').textContent = '▶️ 自动跟车';
+  applyStationCamera(parseFloat(e.target.value));
+});
+
+controls.addEventListener('change', () => {
+  syncLocalCutUniforms();
+  requestSplatSort(false);
+  drawMinimap();
+});
+
+window.addEventListener('resize', () => {
+  const w = container.clientWidth, h = container.clientHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  const dpr = renderer.getPixelRatio();
+  for (const item of splatMeshes.values()) {
+    item.mesh.material.uniforms.uViewport.value.set(w * dpr, h * dpr);
+  }
+  requestSplatSort(true);
+});
+
+// ---------------- Corner Full-Park 3DGS Ortho Minimap ----------------
+const miniCanvas = document.getElementById('minimap');
+const miniCtx = miniCanvas.getContext('2d');
+
+function getMiniBounds() {
+  if (orthoBounds) {
+    return { x0: orthoBounds.origin[0], y0: orthoBounds.origin[1], w: orthoBounds.span, h: orthoBounds.span };
+  }
+  if (!mapMeta) return { x0: -280, y0: -95, w: 380, h: 380 };
+  return {
+    x0: mapMeta.origin[0],
+    y0: mapMeta.origin[1],
+    w: mapMeta.nx * mapMeta.res,
+    h: mapMeta.ny * mapMeta.res,
+  };
+}
+
+function worldToMini(wx, wy) {
+  const b = getMiniBounds();
+  const u = (wx - b.x0) / b.w;
+  const v = 1.0 - (wy - b.y0) / b.h;
+  return [u * miniCanvas.width, v * miniCanvas.height];
+}
+
+function miniToWorld(px, py) {
+  const b = getMiniBounds();
+  const wx = b.x0 + (px / miniCanvas.width) * b.w;
+  const wy = b.y0 + (1.0 - py / miniCanvas.height) * b.h;
+  return [wx, wy];
+}
+
+function drawMinimap() {
+  if (!mapMeta && !orthoBounds) return;
+  const w = miniCanvas.width, h = miniCanvas.height;
+  miniCtx.clearRect(0, 0, w, h);
+  if (minimapImg.complete && minimapImg.naturalWidth > 0) {
+    miniCtx.drawImage(minimapImg, 0, 0, w, h);
+  }
+
+  for (const r of routes) {
+    if (!r.xy || r.xy.length < 2) continue;
+    miniCtx.save();
+    miniCtx.beginPath();
+    for (let i = 0; i < r.xy.length; i += 6) {
+      const [mx, my] = worldToMini(r.xy[i][0], r.xy[i][1]);
+      if (i === 0) miniCtx.moveTo(mx, my);
+      else miniCtx.lineTo(mx, my);
+    }
+    miniCtx.strokeStyle = r.color;
+    miniCtx.lineWidth = r.id === selectedId ? 3.2 : 1.8;
+    miniCtx.globalAlpha = r.enabled ? 0.95 : 0.3;
+    miniCtx.stroke();
+    miniCtx.restore();
+  }
+
+  // Camera target reticle
+  const [tx, ty] = worldToMini(controls.target.x, controls.target.y);
+  const [cx, cy] = worldToMini(camera.position.x, camera.position.y);
+  miniCtx.save();
+  miniCtx.strokeStyle = '#facc15';
+  miniCtx.lineWidth = 2;
+  miniCtx.beginPath();
+  miniCtx.moveTo(cx, cy);
+  miniCtx.lineTo(tx, ty);
+  miniCtx.stroke();
+  miniCtx.beginPath();
+  miniCtx.arc(tx, ty, 6, 0, Math.PI * 2);
+  miniCtx.fillStyle = '#facc15';
+  miniCtx.fill();
+  miniCtx.restore();
+}
+
+miniCanvas.addEventListener('click', (ev) => {
+  const rect = miniCanvas.getBoundingClientRect();
+  const px = ((ev.clientX - rect.left) / rect.width) * miniCanvas.width;
+  const py = ((ev.clientY - rect.top) / rect.height) * miniCanvas.height;
+  const [wx, wy] = miniToWorld(px, py);
+  const wz = sampleGroundZ(wx, wy, controls.target.z);
+  smoothFocusAt(wx, wy, wz);
+});
+
+// ---------------- Sidebar & Backend API ----------------
+function pushUndo() {
+  undoStack.push(JSON.stringify(routes.map(stripCompiled)));
+  if (undoStack.length > 25) undoStack.shift();
+}
+
+function stripCompiled(r) {
+  return {
+    id: r.id,
+    name: r.name,
+    label: r.label,
+    color: r.color,
+    enabled: r.enabled,
+    weight: r.weight,
+    control_points: r.control_points,
+  };
+}
+
+function setStatus(msg, isError = false) {
+  const el = document.getElementById('status-bar');
+  el.textContent = msg;
+  el.style.color = isError ? 'var(--red)' : 'var(--muted)';
+}
+
+function applyPayload(data) {
+  if (data.map_meta) mapMeta = data.map_meta;
+  if (data.reference_v9) referenceV9 = data.reference_v9;
+  routes = data.routes;
+  conflicts = data.conflicts || [];
+  if (!selectedId || !routes.some(r => r.id === selectedId)) {
+    selectedId = routes.length ? routes[0].id : null;
+  }
+  rebuildSidebar();
+  updateConflictsBanner();
+  updateStationSliderRange();
+  rebuild3DRoutes();
+}
+
+async function syncUpdate(changedId = null) {
+  setStatus('正在验算 M1 43×25 足迹与安全走廊宽度...');
+  const res = await fetch('/api/update', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ routes: routes.map(stripCompiled), changed_id: changedId }),
+  });
+  const data = await res.json();
+  if (data.error) {
+    setStatus('错误: ' + data.error, true);
+    return;
+  }
+  applyPayload(data);
+  setStatus('已在 3DGS 中更新路线并自动保存草稿');
+}
+
+function updateConflictsBanner() {
+  const box = document.getElementById('conflict-box');
+  if (!conflicts.length) {
+    box.style.display = 'none';
+    return;
+  }
+  box.style.display = 'block';
+  const items = conflicts.slice(0, 2).map(
+    c => `<code>${c.route_a}</code>(${c.s_a}m) 与 <code>${c.route_b}</code>(${c.s_b}m) 同向分叉`
+  ).join('；');
+  box.innerHTML = `⚠️ <b>检测到 ${conflicts.length} 处同向分叉冲突</b>：${items}。无特权输入下同向分叉无法区分，建议只保留 1 条最佳主路线（可搭配反向路线或困难片段）。`;
+}
+
+function rebuildSidebar() {
+  const list = document.getElementById('route-list');
+  list.innerHTML = '';
+  for (const r of routes) {
+    const card = document.createElement('div');
+    card.className = 'route-card' + (r.id === selectedId ? ' selected' : '');
+    card.onclick = () => {
+      if (selectedId !== r.id) {
+        selectedId = r.id;
+        rebuildSidebar();
+        rebuild3DRoutes();
+        updateStationSliderRange();
+      }
+    };
+
+    const st = r.stats;
+    const feasColor = st.blocked_count === 0 ? 'var(--green)' : 'var(--red)';
+    const turnColor = st.min_turn_radius_m >= 1.2 ? 'var(--text)' : 'var(--amber)';
+
+    card.innerHTML = `
+      <div class="route-top">
+        <input type="checkbox" ${r.enabled ? 'checked' : ''} title="启用加入训练包" />
+        <span class="swatch" style="background:${r.color}"></span>
+        <input class="route-name-input" value="${r.name}" title="点击修改路线 ID 名称" />
+        <span style="font-size:11px; color:${feasColor}; font-weight:600;">
+          ${st.blocked_count === 0 ? '✓ 100%畅通' : `✗ ${st.blocked_count}处受阻`}
+        </span>
+      </div>
+      <div class="stats-grid">
+        <div class="stat-item"><span>总里程</span><b>${st.length_m}m</b></div>
+        <div class="stat-item"><span>M1可行率</span><b style="color:${feasColor}">${st.feasible_pct}%</b></div>
+        <div class="stat-item"><span>最小转弯</span><b style="color:${turnColor}">${st.min_turn_radius_m}m</b></div>
+        <div class="stat-item"><span>平均路宽</span><b>${st.mean_width_m}m</b></div>
+      </div>
+      <div class="weight-row">
+        <span>采样权重</span>
+        <input type="range" min="0.1" max="5.0" step="0.1" value="${r.weight}" />
+        <b style="width:30px; text-align:right; color:var(--text)">${r.weight.toFixed(1)}x</b>
+      </div>
+      <div class="card-actions">
+        <button data-act="focus">🎯 镜头定位</button>
+        <button data-act="center" title="在物理可行走廊内自动平滑居中">✨ 自动走廊居中</button>
+        <button data-act="slice" title="截取其中一段做高权重特训">✂️ 截取困难段</button>
+        <button data-act="reverse">↕️ 掉头反向</button>
+        ${routes.length > 1 ? '<button class="danger" data-act="delete">🗑️ 删除</button>' : ''}
+      </div>
+    `;
+
+    const chk = card.querySelector('input[type="checkbox"]');
+    chk.onclick = e => e.stopPropagation();
+    chk.onchange = () => { pushUndo(); r.enabled = chk.checked; syncUpdate(null); };
+
+    const nameIn = card.querySelector('.route-name-input');
+    nameIn.onclick = e => e.stopPropagation();
+    nameIn.onchange = () => {
+      pushUndo();
+      r.name = nameIn.value.trim() || r.name;
+      r.label = r.name;
+      syncUpdate(null);
+    };
+
+    const rng = card.querySelector('input[type="range"]');
+    const wLabel = card.querySelector('.weight-row b');
+    rng.onclick = e => e.stopPropagation();
+    rng.oninput = () => { wLabel.textContent = parseFloat(rng.value).toFixed(1) + 'x'; };
+    rng.onchange = () => { pushUndo(); r.weight = parseFloat(rng.value); syncUpdate(null); };
+
+    card.querySelector('[data-act="focus"]').onclick = (e) => {
+      e.stopPropagation();
+      selectedId = r.id;
+      rebuildSidebar();
+      rebuild3DRoutes();
+      applyStationCamera(0);
+    };
+
+    card.querySelector('[data-act="center"]').onclick = async (e) => {
+      e.stopPropagation();
+      pushUndo();
+      setStatus(`正在对 ${r.name} 执行走廊居中与曲率平滑优化...`);
+      const res = await fetch('/api/auto_center', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ route_id: r.id }),
+      });
+      applyPayload(await res.json());
+      setStatus(`✨ ${r.name} 已完成物理走廊居中平滑`);
+    };
+
+    card.querySelector('[data-act="slice"]').onclick = (e) => {
+      e.stopPropagation();
+      openSliceModal(r);
+    };
+
+    card.querySelector('[data-act="reverse"]').onclick = (e) => {
+      e.stopPropagation();
+      pushUndo();
+      r.control_points = [...r.control_points].reverse();
+      syncUpdate(r.id);
+    };
+
+    const delBtn = card.querySelector('[data-act="delete"]');
+    if (delBtn) {
+      delBtn.onclick = (e) => {
+        e.stopPropagation();
+        pushUndo();
+        routes = routes.filter(x => x.id !== r.id);
+        syncUpdate(null);
+      };
+    }
+
+    list.appendChild(card);
+  }
+}
+
+window.toggleDrawMode = () => {
+  drawMode = !drawMode;
+  drawPoints = [];
+  const btn = document.getElementById('btn-draw');
+  if (drawMode) {
+    btn.classList.add('active-mode');
+    btn.textContent = '✅ 完成绘制 (Enter)';
+    setStatus('3D 绘制模式：左键在 3DGS 路面依次点击落点，右键平移镜头，按 Enter 生成路线');
+  } else {
+    btn.classList.remove('active-mode');
+    btn.textContent = '✏️ 3D 踩点画新路线';
+    setStatus('已退出绘制模式');
+  }
+  rebuildDrawPreview();
+};
+
+window.finishDrawRoute = () => {
+  if (drawPoints.length < 2) {
+    window.cancelDrawRoute();
+    return;
+  }
+  pushUndo();
+  const idx = routes.length + 1;
+  const newId = 'custom_' + Date.now().toString().slice(-5);
+  routes.push({
+    id: newId,
+    name: `custom_3d_${idx}`,
+    label: `3D手绘路线 ${idx}`,
+    color: PALETTE[idx % PALETTE.length],
+    enabled: true,
+    weight: 1.0,
+    control_points: drawPoints.map(p => [Number(p[0].toFixed(3)), Number(p[1].toFixed(3))]),
+  });
+  selectedId = newId;
+  drawMode = false;
+  drawPoints = [];
+  const btn = document.getElementById('btn-draw');
+  btn.classList.remove('active-mode');
+  btn.textContent = '✏️ 3D 踩点画新路线';
+  rebuildDrawPreview();
+  syncUpdate(newId);
+};
+
+window.cancelDrawRoute = () => {
+  drawMode = false;
+  drawPoints = [];
+  const btn = document.getElementById('btn-draw');
+  btn.classList.remove('active-mode');
+  btn.textContent = '✏️ 3D 踩点画新路线';
+  rebuildDrawPreview();
+};
+
+window.cloneSelected = (reverse = false) => {
+  const sel = routes.find(r => r.id === selectedId);
+  if (!sel) return;
+  pushUndo();
+  const idx = routes.length + 1;
+  const newId = 'clone_' + Date.now().toString().slice(-5);
+  const pts = sel.control_points.map(p => [...p]);
+  if (reverse) pts.reverse();
+  routes.push({
+    id: newId,
+    name: reverse ? `${sel.name}_rev` : `${sel.name}_copy`,
+    label: reverse ? `${sel.name} (反向)` : `${sel.name} (副本)`,
+    color: PALETTE[idx % PALETTE.length],
+    enabled: true,
+    weight: 1.0,
+    control_points: pts,
+  });
+  selectedId = newId;
+  syncUpdate(newId);
+};
+
+window.undoEdit = () => {
+  if (!undoStack.length) {
+    setStatus('没有可撤销的历史记录');
+    return;
+  }
+  routes = JSON.parse(undoStack.pop());
+  syncUpdate(null);
+};
+
+window.resetPresets = async () => {
+  if (!confirm('确定恢复为默认双路线预设（正向 + 反向居中路线）吗？')) return;
+  pushUndo();
+  const res = await fetch('/api/reset_presets', { method: 'POST', body: '{}' });
+  applyPayload(await res.json());
+  setStatus('已恢复默认预设路线');
+};
+
+function openSliceModal(r) {
+  sliceTargetId = r.id;
+  document.getElementById('slice-name').value = `${r.name}_hard`;
+  document.getElementById('slice-start').value = 0;
+  document.getElementById('slice-end').value = Math.min(90, Math.round(r.stats.length_m));
+  document.getElementById('slice-modal').style.display = 'flex';
+}
+window.closeSliceModal = () => {
+  document.getElementById('slice-modal').style.display = 'none';
+};
+window.confirmSlice = async () => {
+  const start_m = parseFloat(document.getElementById('slice-start').value);
+  const end_m = parseFloat(document.getElementById('slice-end').value);
+  const name = document.getElementById('slice-name').value.trim() || 'slice_seg';
+  window.closeSliceModal();
+  pushUndo();
+  const color = PALETTE[(routes.length + 1) % PALETTE.length];
+  const res = await fetch('/api/slice', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ route_id: sliceTargetId, start_m, end_m, name, color }),
+  });
+  const data = await res.json();
+  if (data.error) { setStatus(data.error, true); return; }
+  selectedId = data.routes[data.routes.length - 1].id;
+  applyPayload(data);
+  setStatus(`已截取生成 ${name}，可调高其采样权重进行困难段强化训练`);
+};
+
+window.exportAndSync = async () => {
+  setStatus('正在执行精确 43×25 足迹复核、编译多路线包并同步至 4090 服务器...');
+  const res = await fetch('/api/export', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sync_server: true }),
+  });
+  const data = await res.json();
+  if (data.error) {
+    setStatus('导出失败: ' + data.error, true);
+    return;
+  }
+  applyPayload(data.state);
+  const nTrain = data.manifest.train_maps.length;
+  if (data.synced_to) {
+    setStatus(`✅ 已编译 ${nTrain} 条训练路线并同步至服务器，随时可启动 Colab H100 全量训练！`);
+  } else {
+    setStatus(`⚠️ 本地已保存 (${data.pack_dir})，SSH 同步提示: ${data.sync_error}`, true);
+  }
+};
+
+function scheduleProbe(wx, wy) {
+  if (probeTimer) return;
+  probeTimer = setTimeout(async () => {
+    probeTimer = null;
+    try {
+      const res = await fetch('/api/probe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ x: wx, y: wy }),
+      });
+      const p = await res.json();
+      const hud = document.getElementById('cursor-hud');
+      const stateTag = !p.known ? '<span style="color:var(--muted)">未知区域</span>'
+        : p.hard_obstacle ? '<span style="color:var(--red)">❌ 硬碰撞障碍</span>'
+        : p.supported ? '<span style="color:var(--green)">✓ M1 可踩踏路面</span>'
+        : '<span style="color:var(--amber)">⚠️ 台阶高差/陡坡超限</span>';
+      const sTxt = p.v9_station_m !== null ? ` · 距起点约 <b>${p.v9_station_m}m</b>` : '';
+      const clrTxt = p.obstacle_clearance_m !== null ? ` · 距边障 <b>${p.obstacle_clearance_m}m</b>` : '';
+      hud.innerHTML = `3D 坐标: (<b>${p.x}</b>, <b>${p.y}</b>, <b>${p.z ?? '—'}</b>) m · ${stateTag}${clrTxt}${sTxt}`;
+    } catch (_) {}
+  }, 60);
+}
+
+// ---------------- Main Animation Loop ----------------
+let prevTime = performance.now();
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - prevTime) * 0.001);
+  prevTime = now;
+
+  stepKeyboardFlight(dt);
+  stepStationKeys(dt);
+  if (playingTour) {
+    const sel = routes.find(r => r.id === selectedId) || routes[0];
+    if (sel && sel.s && sel.s.length > 1) {
+      const maxS = sel.s[sel.s.length - 1];
+      let nextS = currentStationM + dt * 4.5; // 4.5 m/s smooth inspection cruise
+      if (nextS >= maxS) {
+        nextS = maxS;
+        playingTour = false;
+        document.getElementById('btn-play').textContent = '▶️ 自动跟车';
+      }
+      applyStationCamera(nextS);
+    }
+  }
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+async function boot() {
+  requestAnimationFrame(animate);
+  setStatus('正在加载路线数据与 3D 地面物理网格...');
+  const [initRes] = await Promise.all([
+    fetch('/api/init').then(r => r.json()),
+    initTerrainMesh(),
+  ]);
+  applyPayload(initRes);
+  // Position camera right at the starting stairs of the selected route!
+  applyStationCamera(3.5);
+  await init3DGS();
+  setStatus('就绪：可在 3DGS 实景中直接拖拽彩色控制球微调路线，Shift+左键插入新控制点');
+}
+
+boot();
+</script>
+</body>
+</html>
