@@ -14,17 +14,18 @@ WINDOW_WEIGHTS = [
     1.2, 1.0, 1.0, 1.3, 1.4, 1.6, 2.2,
 ]
 
-# v4 focused recovery curriculum
+# v5 focused recovery curriculum (v4/v4.1 evals: 9-539m clean; failures left at 0-9m, 539m, 650-722m)
 # (name, slot, s_lo, s_hi, weight)
 FAILURE_ZONES = [
-    ("start_plaza_near", 0, 0.75, 12.0, 0.30),
-    ("start_plaza_far", 0, 12.0, 24.0, 0.08),
-    ("flip_179m", 2, 168.0, 190.0, 0.14),
-    ("stuck_247m", 4, 238.0, 254.0, 0.10),
-    ("rev_394m", 7, 386.0, 404.0, 0.10),
-    ("off_539m", 10, 528.0, 548.0, 0.10),
-    ("stuck_693m", 12, 640.0, 698.0, 0.08),
-    ("finish_708m", 13, 695.0, 721.0, 0.10),
+    ("start_plaza_near", 0, 0.75, 12.0, 0.25),
+    ("start_plaza_far", 0, 12.0, 24.0, 0.05),
+    ("flip_179m", 2, 168.0, 190.0, 0.06),
+    ("stuck_247m", 4, 238.0, 254.0, 0.04),
+    ("rev_394m", 7, 386.0, 404.0, 0.04),
+    ("off_539m", 10, 528.0, 548.0, 0.14),
+    ("stuck_693m", 12, 640.0, 698.0, 0.12),
+    ("stuck_693m_w13", 13, 683.0, 697.0, 0.06),
+    ("finish_708m", 13, 695.0, 721.0, 0.24),
 ]
 
 
