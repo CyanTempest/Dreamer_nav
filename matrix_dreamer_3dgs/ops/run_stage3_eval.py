@@ -32,6 +32,13 @@ def pick_slot_and_pose(station_m: float, banks: dict[int, list[dict]]) -> tuple[
     return 13, banks[13][-1]
 
 
+def count_escapes(episode) -> int:
+    if "escape" not in episode:
+        return 0
+    edges = np.diff(episode["escape"].astype(np.int8), prepend=0)
+    return int(np.count_nonzero(edges == 1))
+
+
 def write_summary(out_dir: Path, finish_s: float, legs: list[dict], prev_elapsed: float, t0: float) -> dict:
     assists = sum(1 for l in legs if l["reason"] not in ("finish", "window_handoff", "time_limit") and l["s_max"] < finish_s - 0.5)
     handoffs = sum(1 for l in legs if l["reason"] == "window_handoff")
@@ -60,6 +67,7 @@ def main():
     ap.add_argument("--max-steps-per-leg", type=int, default=1400)
     ap.add_argument("--budget-s", type=int, default=3300)
     ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--anti-stuck", choices=["on", "off"], default="on")
     args = ap.parse_args()
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
@@ -78,6 +86,14 @@ def main():
     if args.resume and summary_path.exists():
         old = json.loads(summary_path.read_text())
         legs = list(old.get("legs", []))
+        for leg in legs:
+            if "escapes" not in leg:
+                path = args.out_dir / leg["file"]
+                if path.exists():
+                    with np.load(path) as episode:
+                        leg["escapes"] = count_escapes(episode)
+                else:
+                    leg["escapes"] = 0
         start_idx = max([l["leg"] for l in legs], default=-1) + 1
         prev_elapsed = float(old.get("elapsed_s", 0.0))
         if legs:
@@ -111,17 +127,19 @@ def main():
         cmd = [
             "bash", "/content/m3dgs/ops/instance_3dgs.sh",
             str(run_dir), "0", f"winpose:{slot}:{pose_json}", str(7000 + leg_idx),
-            "dreamer", str(args.out_dir), str(args.max_steps_per_leg), str(end_epoch), "--eval-full",
+            "dreamer", str(args.out_dir), str(args.max_steps_per_leg), str(end_epoch),
+            f"--eval-full --anti-stuck {args.anti_stuck}",
         ]
         lt0 = time.time()
         res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         (run_dir / "ue.log").unlink(missing_ok=True)
         npz_path = args.out_dir / f"leg-{leg_idx:04d}.npz"
         if npz_path.exists():
-            d = np.load(npz_path)
-            s_arr = d["station"]
+            with np.load(npz_path) as d:
+                s_arr = d["station"]
+                reason = str(d["reason"])
+                escapes = count_escapes(d)
             s_start, s_end, s_max = float(s_arr[0]), float(s_arr[-1]), float(np.max(s_arr))
-            reason = str(d["reason"])
             T = int(len(s_arr))
             is_handoff = (reason == "finish" and slot < 13 and s_max < finish_s - 0.5)
             if is_handoff:
@@ -129,7 +147,7 @@ def main():
             legs.append({
                 "leg": leg_idx, "file": npz_path.name, "slot": slot, "placement": placement,
                 "s_start": round(s_start, 2), "s_end": round(s_end, 2), "s_max": round(s_max, 2),
-                "travel_m": round(s_max - s_start, 2), "steps": T, "reason": reason,
+                "travel_m": round(s_max - s_start, 2), "steps": T, "reason": reason, "escapes": escapes,
                 "wall_s": round(time.time() - lt0, 1),
             })
             write_summary(args.out_dir, finish_s, legs, prev_elapsed, t0)

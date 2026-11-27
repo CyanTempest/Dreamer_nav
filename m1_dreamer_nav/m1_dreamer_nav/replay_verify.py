@@ -16,13 +16,25 @@ import json
 import time
 from pathlib import Path
 
-import cv2
+try:
+    import cv2  # type: ignore
+except ImportError:
+    cv2 = None
 import numpy as np
 import yaml
 
 from .bev_builder import BevMetrics, DualAiryBevBuilder, OnboardStagnationTracker
 from .policy_runner import create_policy
 from .safety_controller import SafetyAndAntiStuckController
+
+
+def _resize_rgb(img: np.ndarray, size: int = 64) -> np.ndarray:
+    if cv2 is not None:
+        return cv2.resize(img, (size, size), interpolation=cv2.INTER_AREA)
+    h, w = img.shape[:2]
+    ys = np.linspace(0, h - 1, size).astype(np.int32)
+    xs = np.linspace(0, w - 1, size).astype(np.int32)
+    return np.ascontiguousarray(img[np.ix_(ys, xs)], dtype=np.uint8)
 
 
 def run_synthetic_stress_tests(cfg: dict) -> dict:
@@ -106,7 +118,7 @@ def run_evidence_replay(cfg: dict, base_dir: Path, evidence_dir: str) -> dict:
         d = np.load(fpath, allow_pickle=True)
         img = d["image"]
         cloud = d["cloud"]
-        rgb64 = cv2.resize(img, (64, 64), interpolation=cv2.INTER_AREA)
+        rgb64 = _resize_rgb(img, 64)
 
         t_a = time.perf_counter()
         bev_geo, bev_aux, metrics = bev_builder.build(cloud, None, now_s=t0_sim, already_in_base=False)

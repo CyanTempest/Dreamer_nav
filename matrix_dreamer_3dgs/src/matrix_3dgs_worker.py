@@ -27,6 +27,7 @@ from reward_referee import TrailReferee
 # Calibration verified on MATRiX v1.1.2 M1 Stair
 FORWARD_SCALE = 1.715
 YAW_SCALE = 0.848
+STEEP_ESCAPE_WZ = 0.35
 GS3D_REQ_FMT = "<BHHff7f"
 DREAMER_HDR_FMT = "<BIfBBB"
 
@@ -103,6 +104,93 @@ class Commands:
         self.idx += 1
 
 
+def steep_for_escape(steep: bool, pitch: float, roll: float) -> bool:
+    return steep or abs(pitch) > 0.10 or abs(roll) > 0.12
+
+
+class OnboardAntiStuckFSM:
+    """Pure-onboard localization-free deadlock escape FSM (identical design to Orin safety_controller.py).
+
+    Uses onboard 2D odom displacement, Dual-Airy BEV and IMU tilt (ZERO route privilege).
+    """
+
+    def __init__(self, progress_m: float = 0.14, trigger_s: float = 4.0,
+                 rev_s: float = 0.8, turn_s: float = 1.2, cooldown_s: float = 3.0):
+        self.progress_m = progress_m
+        self.trigger_s = trigger_s
+        self.rev_s = rev_s
+        self.turn_s = turn_s
+        self.cooldown_s = cooldown_s
+        self.reset()
+
+    def reset(self):
+        self.anchor_xy = None
+        self.stagnation_s = 0.0
+        self.phase = "idle"
+        self.phase_t = 0.0
+        self.cooldown_t = 0.0
+        self.turn_sign = 1.0
+        self.attempts = 0
+        self.triggers = 0
+
+    def step(self, xy: np.ndarray, vx_mps: float, wz_rps: float,
+             bev: np.ndarray, lx: np.ndarray, ly: np.ndarray, dt: float = 0.20, *,
+             steep: bool = False, pitch: float = 0.0, roll: float = 0.0) -> tuple[float, float, bool]:
+        tilted = steep_for_escape(steep, pitch, roll)
+        if self.anchor_xy is None:
+            self.anchor_xy = xy.copy()
+        disp = float(np.hypot(xy[0] - self.anchor_xy[0], xy[1] - self.anchor_xy[1]))
+        if disp >= self.progress_m:
+            self.anchor_xy = xy.copy()
+            self.stagnation_s = 0.0
+            if self.phase == "idle":
+                self.attempts = 0
+        elif self.phase == "idle":
+            self.stagnation_s += dt
+
+        if self.cooldown_t > 0.0:
+            self.cooldown_t = max(0.0, self.cooldown_t - dt)
+
+        sup = bev[..., 2] > 127
+        left_open = float(np.mean(sup[(lx >= 0.4) & (lx <= 3.0) & (ly > 0.15) & (ly <= 2.2)]))
+        right_open = float(np.mean(sup[(lx >= 0.4) & (lx <= 3.0) & (ly < -0.15) & (ly >= -2.2)]))
+        rear_open = float(np.mean(sup[(lx >= -1.4) & (lx <= -0.35) & (np.abs(ly) <= 0.65)]))
+
+        if self.phase == "idle":
+            if self.stagnation_s >= self.trigger_s and self.cooldown_t <= 0.0:
+                pref = 1.0 if left_open >= right_open else -1.0
+                self.turn_sign = pref if (self.attempts % 2 == 0) else -pref
+                self.attempts += 1
+                self.triggers += 1
+                self.phase = "reverse" if not tilted and rear_open >= 0.20 else "turn"
+                self.phase_t = 0.0
+                self.stagnation_s = 0.0
+
+        if self.phase == "reverse" and tilted:
+            self.phase = "turn"
+            self.phase_t = 0.0
+
+        if self.phase == "reverse":
+            self.phase_t += dt
+            if self.phase_t >= self.rev_s:
+                self.phase = "turn"
+                self.phase_t = 0.0
+            return -0.14, 0.22 * self.turn_sign, True
+
+        if self.phase == "turn":
+            self.phase_t += dt
+            if self.phase_t >= self.turn_s:
+                self.phase = "idle"
+                self.phase_t = 0.0
+                self.cooldown_t = self.cooldown_s
+                self.anchor_xy = xy.copy()
+            if tilted:
+                return 0.0, STEEP_ESCAPE_WZ * self.turn_sign, True
+            return 0.08, 0.55 * self.turn_sign, True
+
+        return vx_mps, wz_rps, False
+
+
 def action_to_stair_cmd(
     act: np.ndarray,
     pitch: float = 0.0,
@@ -110,22 +198,24 @@ def action_to_stair_cmd(
     steep: bool = False,
     prev_cmd_mps: tuple[float, float] | None = None,
     gain_scale: float = 1.0,
+    override_mps: tuple[float, float] | None = None,
 ) -> tuple[float, float, tuple[float, float]]:
     # Direct end-to-end non-holonomic control (vy = 0 strictly) with:
-    #   1) v3 reverse escape band [-0.20, 0.0] m/s for a_vx in [-1.0, -0.80]
-    #      and v2-compatible forward band [0.0, +0.58] m/s for a_vx in [-0.80, +1.0]
-    #   2) v2 pure on-board IMU/BEV M1 [Stair] steep stability envelope
-    #   3) ZXJ-style physical command slew-rate limiter (smooth stairs transitions)
-    a_vx = float(np.clip(act[0], -1.0, 1.0))
-    a_wz = float(np.clip(act[1], -1.0, 1.0))
-    if a_vx >= -0.80:
-        vx_mps = ((a_vx + 0.80) / 1.80) * 0.58       # [0.0, +0.58] m/s
+    #   1) Exact v2-compatible linear forward band [0.0, +0.58] m/s for a_vx in [-1.0, +1.0]
+    #      (preserves 100% of v2_stage2_online's 8809-update stair & corridor mastery)
+    #   2) Optional pure-onboard localization-free Anti-Stuck Escape override (vx=-0.14 / open-side turn)
+    #   3) v2 pure on-board IMU/BEV M1 [Stair] steep stability envelope
+    #   4) ZXJ-style physical command slew-rate limiter (smooth stair transitions)
+    if override_mps is not None:
+        vx_mps, wz_rps = float(override_mps[0]), float(override_mps[1])
     else:
-        vx_mps = ((a_vx + 0.80) / 0.20) * 0.20       # [-0.20, 0.0] m/s
-    wz_rps = a_wz * 0.90                             # [-0.90, +0.90] rad/s
-    if vx_mps > 0.0:
-        vx_mps *= max(0.38, 1.0 - 0.45 * abs(a_wz))
-    if steep or abs(pitch) > 0.14 or abs(roll) > 0.16:
+        a_vx = float(np.clip(act[0], -1.0, 1.0))
+        a_wz = float(np.clip(act[1], -1.0, 1.0))
+        vx_mps = ((a_vx + 1.0) * 0.5) * 0.58             # [0.0, +0.58] m/s (exact v2 contract)
+        wz_rps = a_wz * 0.90                             # [-0.90, +0.90] rad/s
+        if vx_mps > 0.0:
+            vx_mps *= max(0.38, 1.0 - 0.45 * abs(a_wz))
+    if vx_mps > 0.0 and (steep or abs(pitch) > 0.14 or abs(roll) > 0.16):
         vx_mps = min(vx_mps, 0.30)
         if abs(pitch) > 0.24 or abs(roll) > 0.24:
             vx_mps = min(vx_mps, 0.22)
@@ -133,6 +223,11 @@ def action_to_stair_cmd(
         # 5 Hz step (dt = 0.20 s): max_dvx = 0.70 m/s^2 * 0.2 = 0.14 m/s, max_dwz = 2.0 rad/s^2 * 0.2 = 0.40 rad/s
         vx_mps = prev_cmd_mps[0] + float(np.clip(vx_mps - prev_cmd_mps[0], -0.14, 0.14))
         wz_rps = prev_cmd_mps[1] + float(np.clip(wz_rps - prev_cmd_mps[1], -0.40, 0.40))
+    if override_mps is not None and steep_for_escape(steep, pitch, roll):
+        # A stationary escape turn must stop immediately, even after slew and DR gain.
+        vx_mps = 0.0
+        limit = STEEP_ESCAPE_WZ / max(1.0, gain_scale)
+        wz_rps = float(np.clip(wz_rps, -limit, limit))
     f_cmd = float(np.clip((vx_mps * gain_scale) / FORWARD_SCALE, -0.14, 0.38))
     w_cmd = float(np.clip((wz_rps * gain_scale) / YAW_SCALE, -1.0, 1.0))
     return f_cmd, w_cmd, (vx_mps, wz_rps)
@@ -169,20 +264,12 @@ def expert_action(ev, steep: bool, rng: np.random.Generator, mode: str, noise_st
     herr = float(ev.heading_err)
     lat_corr = float(np.clip(-0.38 * ev.lateral, -0.50, 0.50))
     des_yaw = float(np.clip(1.40 * (herr + lat_corr), -0.90, 0.90))
-    if stall_s > 2.2:
-        # Active anti-stuck recovery demo: brief reverse + strong turn back to trail heading
-        des_vx = -0.15 if (int(stall_s * 5) % 10) < 5 else 0.12
-        des_yaw = float(np.clip(1.6 * (herr + lat_corr), -0.90, 0.90))
-    else:
-        max_v = 0.28 if (steep or abs(ev.pitch) > 0.14 or abs(herr) > 0.35) else 0.54
-        des_vx = max_v * max(0.0, math.cos(min(abs(herr), math.pi / 2)))
-        if abs(herr) > 0.85:
-            des_vx = 0.0
+    max_v = 0.28 if (steep or abs(ev.pitch) > 0.14 or abs(herr) > 0.35) else 0.54
+    des_vx = max_v * max(0.0, math.cos(min(abs(herr), math.pi / 2)))
+    if abs(herr) > 0.85:
+        des_vx = 0.0
 
-    if des_vx >= 0.0:
-        a_vx = float(np.clip((des_vx / 0.58) * 1.80 - 0.80, -0.80, 1.0))
-    else:
-        a_vx = float(np.clip(-0.80 + (des_vx / 0.20) * 0.20, -1.0, -0.80))
+    a_vx = float(np.clip((des_vx / 0.58) * 2.0 - 1.0, -1.0, 1.0))
     a_wz = float(np.clip(des_yaw / 0.90, -1.0, 1.0))
     act = np.array([a_vx, a_wz], dtype=np.float32)
 
@@ -217,6 +304,7 @@ def main():
     ap.add_argument("--end-epoch", type=int, default=0)
     ap.add_argument("--eval-full", action="store_true", help="Full-course eval mode (disable 16s early stall, use 35s stall)")
     ap.add_argument("--dr", action="store_true", help="Enable Sim2Real RGB/BEV/IMU/action domain randomization (train only)")
+    ap.add_argument("--anti-stuck", choices=["on", "off"], default="on")
     args = ap.parse_args()
 
     rng = np.random.default_rng(args.seed)
@@ -241,6 +329,7 @@ def main():
     ep_rgb, ep_bev, ep_state, ep_act, ep_rew = [], [], [], [], []
     ep_first, ep_last, ep_term = [], [], []
     ep_pose, ep_s, ep_lat, ep_clr, ep_nc, ep_steep = [], [], [], [], [], []
+    ep_escape = []
     reason = "unknown"
 
     try:
@@ -275,6 +364,7 @@ def main():
         best_s = prev_s
         stall_s = 0.0
         stall_limit = 35.0 if args.eval_full else 16.0
+        anti_stuck = OnboardAntiStuckFSM()
         prev_act = np.zeros(2, dtype=np.float32)
         prev_prev_act = np.zeros(2, dtype=np.float32)
         prev_cmd_mps = (0.0, 0.0)
@@ -407,14 +497,27 @@ def main():
             else:
                 act = np.zeros(2, dtype=np.float32) if is_last else expert_action(ev, bool(steep_flag > 0.5), rng, mix_mode, noise_state, step_idx, stall_s=stall_s)
 
+            esc_active = False
             if is_last:
                 f_cmd, w_cmd = 0.0, 0.0
                 prev_cmd_mps = (0.0, 0.0)
                 cmds.send(0.0, 0.0)
             else:
+                override_mps = None
+                if args.anti_stuck == "on":
+                    esc_vx, esc_wz, esc_active = anti_stuck.step(
+                        pose[:2],
+                        float(((np.clip(act[0], -1.0, 1.0) + 1.0) * 0.5) * 0.58),
+                        float(np.clip(act[1], -1.0, 1.0) * 0.90),
+                        bev, memory.local[..., 0], memory.local[..., 1],
+                        dt=0.20, steep=steep_flag > 0.5, pitch=ip, roll=ir,
+                    )
+                    if esc_active:
+                        override_mps = (esc_vx, esc_wz)
                 f_cmd, w_cmd, prev_cmd_mps = action_to_stair_cmd(
                     act, pitch=ip, roll=ir, steep=bool(steep_flag > 0.5),
                     prev_cmd_mps=prev_cmd_mps, gain_scale=dr_gain_scale,
+                    override_mps=override_mps,
                 )
                 cmds.send(f_cmd, w_cmd)
 
@@ -432,6 +535,7 @@ def main():
             ep_clr.append(np.float32(ev.clearance))
             ep_nc.append(np.array([f_cmd, 0.0, w_cmd], dtype=np.float32))
             ep_steep.append(bool(steep_flag > 0.5))
+            ep_escape.append(esc_active)
             prev_prev_act = prev_act.copy()
             prev_act = act
 
@@ -465,11 +569,12 @@ def main():
             clearance=np.asarray(ep_clr, dtype=np.float32),
             norm_command=np.stack(ep_nc, axis=0),
             steep=np.asarray(ep_steep, dtype=bool),
+            escape=np.asarray(ep_escape, dtype=bool),
             reason=np.array(reason),
             driver=np.array(f"{args.driver}_{mix_mode}" if args.driver == "expert_mix" else args.driver),
         )
         tmp_p.replace(out_p)
-        print(f"[worker-{args.worker_id}] saved {out_p.name}: T={len(ep_rgb)}, s={ep_s[0]:.1f}->{ep_s[-1]:.1f}m, ret={float(np.sum(ep_rew)):.1f}, reason={reason}", flush=True)
+        print(f"[worker-{args.worker_id}] saved {out_p.name}: T={len(ep_rgb)}, s={ep_s[0]:.1f}->{ep_s[-1]:.1f}m, ret={float(np.sum(ep_rew)):.1f}, esc={anti_stuck.triggers}, reason={reason}", flush=True)
     else:
         print(f"[worker-{args.worker_id}] skipped short ep ({len(ep_rgb)} steps, reason={reason})", flush=True)
 

@@ -76,7 +76,7 @@ def recv_exact(conn: socket.socket, n: int) -> bytes | None:
 
 def build_agent(logdir: Path, size: str = "size25m", batch_size: int = 16, batch_length: int = 64,
                 platform: str = "cuda", compute_dtype: str = "bfloat16", seed: int = 42,
-                policy_mode_eval: bool = False):
+                policy_mode_eval: bool = False, lr: float = 4e-5):
     cfg_path = Path(DREAMER_ROOT) / "dreamerv3" / "configs.yaml"
     raw = yaml.YAML(typ="safe").load(cfg_path.read_text())
     cfg = elements.Config(raw["defaults"])
@@ -95,7 +95,7 @@ def build_agent(logdir: Path, size: str = "size25m", batch_size: int = 16, batch
         "jax.jit": True,
         "agent.imag_length": 15,
         "agent.horizon": 200,
-        "agent.opt.lr": 4e-5,
+        "agent.opt.lr": float(lr),
         "agent.opt.warmup": 500,
         "agent.report": False,
     })
@@ -157,17 +157,18 @@ def load_npz_into_replay(replay: embodied.Replay, data_dirs: list[str], max_epis
 
 
 def make_batch_iterator(agent: Agent, replay: embodied.Replay, batch_size: int, batch_length: int,
-                        offline_replay: embodied.Replay | None = None):
+                        offline_replay: embodied.Replay | None = None, online_frac: float = 0.25):
     from functools import partial as bind
     if offline_replay is None:
         fn = bind(replay.sample, batch_size, "train")
         stream = embodied.streams.Stateless(fn)
         stream = embodied.streams.Consec(stream, length=batch_length, consec=1, prefix=0, strict=True, contiguous=True)
     else:
-        half = max(1, batch_size // 2)
-        s_on = embodied.streams.Consec(embodied.streams.Stateless(bind(replay.sample, half, "train")),
+        n_on = max(1, min(batch_size - 1, int(round(batch_size * online_frac))))
+        n_off = batch_size - n_on
+        s_on = embodied.streams.Consec(embodied.streams.Stateless(bind(replay.sample, n_on, "train")),
                                        length=batch_length, consec=1, prefix=0, strict=True, contiguous=True)
-        s_off = embodied.streams.Consec(embodied.streams.Stateless(bind(offline_replay.sample, batch_size - half, "train")),
+        s_off = embodied.streams.Consec(embodied.streams.Stateless(bind(offline_replay.sample, n_off, "train")),
                                         length=batch_length, consec=1, prefix=0, strict=True, contiguous=True)
         it_on, it_off = iter(s_on), iter(s_off)
         def _mix():
@@ -223,7 +224,10 @@ def main():
     ap.add_argument("--batch-size", type=int, default=16)
     ap.add_argument("--batch-length", type=int, default=64)
     ap.add_argument("--updates", type=int, default=4000)
-    ap.add_argument("--train-ratio", type=float, default=512.0)
+    ap.add_argument("--train-ratio", type=float, default=64.0)
+    ap.add_argument("--online-frac", type=float, default=0.25)
+    ap.add_argument("--min-online-steps", type=int, default=400)
+    ap.add_argument("--lr", type=float, default=4e-5)
     ap.add_argument("--online-duration-s", type=int, default=5400)
     ap.add_argument("--sock", default="/tmp/m3dgs/dreamer.sock")
     ap.add_argument("--save-every-s", type=int, default=300)
@@ -269,7 +273,7 @@ def main():
         return
 
     agent, _ = build_agent(logdir, size=args.size, batch_size=args.batch_size, batch_length=args.batch_length,
-                           platform="cuda", compute_dtype=args.compute_dtype)
+                           platform="cuda", compute_dtype=args.compute_dtype, lr=args.lr)
     meta = {"updates": 0, "online_steps": 0}
     if args.load_ckpt and Path(args.load_ckpt).exists():
         meta = load_checkpoint(agent, Path(args.load_ckpt))
@@ -346,8 +350,13 @@ def main():
         t_start = time.time()
         last_save = t_start
         steps_per_update = max(1.0, (args.batch_size * args.batch_length) / max(args.train_ratio, 1.0))
-        half_bs = max(1, args.batch_size // 2)
-        print(f"[online_trainer] Active (50/50 dual-replay): train_ratio={args.train_ratio} -> 1 batch ({args.batch_size}x{args.batch_length}) per {steps_per_update:.2f} live env steps", flush=True)
+        n_on = max(1, min(args.batch_size - 1, int(round(args.batch_size * args.online_frac))))
+        min_on = max(n_on * 2, int(args.min_online_steps))
+        print(
+            f"[online_trainer] Active ({int(round(100*n_on/args.batch_size))}/{int(round(100*(args.batch_size-n_on)/args.batch_size))} dual-replay): "
+            f"train_ratio={args.train_ratio}, min_online_steps={min_on} -> 1 batch ({args.batch_size}x{args.batch_length}) per {steps_per_update:.2f} live env steps",
+            flush=True,
+        )
         use_off = offline_replay if (offline_replay is not None and len(offline_replay) >= args.batch_size) else None
         while not stop_flag.is_set():
             if time.time() - t_start >= args.online_duration_s:
@@ -356,12 +365,12 @@ def main():
             if online_counter["pending_steps"] < steps_per_update:
                 time.sleep(0.05)
                 continue
-            has_on = len(replay) >= max(half_bs * 2, 16)
+            has_on = len(replay) >= min_on
             if not has_on:
                 time.sleep(0.2)
                 continue
             if it is None:
-                it = make_batch_iterator(agent, replay, args.batch_size, args.batch_length, offline_replay=use_off)
+                it = make_batch_iterator(agent, replay, args.batch_size, args.batch_length, offline_replay=use_off, online_frac=args.online_frac)
             online_counter["pending_steps"] -= steps_per_update
             batch = next(it)
             with jax_lock:

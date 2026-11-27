@@ -1,4 +1,4 @@
-"""Parallel MATRiX v1.1.2 M1 [Stair] + Original 3DGS multi-worker pool (v3 Failure-Zone Curriculum + DR)."""
+"""Parallel MATRiX v1.1.2 M1 [Stair] + Original 3DGS multi-worker pool (v4 Failure-Zone Curriculum + DR)."""
 import argparse
 import json
 import math
@@ -14,15 +14,17 @@ WINDOW_WEIGHTS = [
     1.2, 1.0, 1.0, 1.3, 1.4, 1.6, 2.2,
 ]
 
-# v2 exact failure zones (focused recovery curriculum)
+# v4 focused recovery curriculum
 # (name, slot, s_lo, s_hi, weight)
 FAILURE_ZONES = [
-    ("start_plaza", 0, 0.75, 24.0, 0.32),
-    ("rev_179m", 3, 168.0, 186.0, 0.12),
-    ("stuck_247m", 4, 238.0, 254.0, 0.12),
-    ("rev_397m", 7, 388.0, 404.0, 0.12),
-    ("off_539m", 10, 528.0, 548.0, 0.12),
-    ("finish_685m", 13, 685.0, 719.0, 0.20),
+    ("start_plaza_near", 0, 0.75, 12.0, 0.30),
+    ("start_plaza_far", 0, 12.0, 24.0, 0.08),
+    ("flip_179m", 2, 168.0, 190.0, 0.14),
+    ("stuck_247m", 4, 238.0, 254.0, 0.10),
+    ("rev_394m", 7, 386.0, 404.0, 0.10),
+    ("off_539m", 10, 528.0, 548.0, 0.10),
+    ("stuck_693m", 12, 640.0, 698.0, 0.08),
+    ("finish_708m", 13, 695.0, 721.0, 0.10),
 ]
 
 
@@ -88,9 +90,10 @@ def main():
     ap.add_argument("--target-steps", type=int, default=25000)
     ap.add_argument("--max-steps", type=int, default=360)
     ap.add_argument("--seed", type=int, default=3000)
-    ap.add_argument("--focus-prob", type=float, default=0.55, help="Fraction of spawns focused on v2 failure zones")
+    ap.add_argument("--focus-prob", type=float, default=0.55, help="Fraction of spawns focused on failure zones")
     ap.add_argument("--yaw-jitter-deg", type=float, default=18.0, help="Max +/- yaw jitter (deg) on flat focus spawns")
     ap.add_argument("--dr", action="store_true", help="Enable Sim2Real RGB/BEV/IMU/action domain randomization")
+    ap.add_argument("--anti-stuck", choices=["on", "off"], default="off")
     args = ap.parse_args()
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
@@ -117,10 +120,12 @@ def main():
             if use_focus:
                 z_name, slot, s_lo, s_hi, _ = FAILURE_ZONES[int(rng.choice(len(FAILURE_ZONES), p=f_probs))]
                 cands = [e for e in banks[slot] if s_lo <= float(e["station_m"]) <= s_hi]
-                if z_name == "start_plaza" and fit075 is not None and rng.random() < 0.35:
+                if z_name == "start_plaza_near" and fit075 is not None and rng.random() < 0.35:
                     pose = fit075
                 elif cands:
                     pose = cands[int(rng.integers(0, len(cands)))]
+                elif z_name.startswith("start_plaza_") and fit075 is not None:
+                    pose = fit075
                 else:
                     pose = banks[slot][int(rng.integers(0, len(banks[slot])))]
                 if args.yaw_jitter_deg > 0:
@@ -139,9 +144,8 @@ def main():
                 "bash", "/content/m3dgs/src/instance_3dgs.sh",
                 str(run_dir), str(wid), slot_arg, str(ep_seed),
                 args.driver, str(args.out_dir), str(args.max_steps), str(end_epoch),
+                ("--dr " if args.dr else "") + f"--anti-stuck {args.anti_stuck}",
             ]
-            if args.dr:
-                cmd.append("--dr")
             t0 = time.time()
             res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             tail = (res.stdout or "").strip().splitlines()[-2:]

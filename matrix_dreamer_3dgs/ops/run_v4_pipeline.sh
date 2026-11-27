@@ -1,0 +1,114 @@
+#!/bin/bash
+# v4 online training, ONNX export and full-course evaluation on Colab L4.
+set -euo pipefail
+
+ROOT=/content/m3dgs
+LOGS=$ROOT/logs
+NAVPY=/content/navenv/bin/python
+CKPT=$ROOT/runs/v4_online/latest.pkl
+EVAL_OUT=$ROOT/eval_results_v4
+SOCK=/tmp/m3dgs/dreamer.sock
+mkdir -p "$LOGS" "$ROOT/verify"
+
+mark() {
+  echo "[$(date +%H:%M:%S)] $1" | tee -a "$LOGS/v4_pipeline.log"
+}
+
+srv_pid=""
+stop_server() {
+  if [[ -n "$srv_pid" ]]; then
+    kill "$srv_pid" 2>/dev/null || true
+    wait "$srv_pid" 2>/dev/null || true
+  fi
+}
+trap stop_server EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+wait_server() {
+  for ((i=0; i<180; i++)); do
+    if ! kill -0 "$srv_pid" 2>/dev/null; then
+      tail -n 40 "$1" >&2
+      return 1
+    fi
+    if [[ -S "$SOCK" ]]; then return 0; fi
+    sleep 2
+  done
+  mark "ERROR dreamer.sock timeout"
+  return 1
+}
+
+mark "WAIT_GS3D_SOCK"
+for ((i=0; i<600; i++)); do
+  if [[ -S /tmp/m3dgs/gs3d.sock ]]; then break; fi
+  sleep 2
+done
+[[ -S /tmp/m3dgs/gs3d.sock ]] || { mark "ERROR gs3d.sock timeout"; exit 1; }
+
+mark "V4_ONLINE_SERVER"
+online_start=$(date +%s)
+rm -f "$SOCK"
+"$NAVPY" -u "$ROOT/src/dreamer_3dgs_server.py" \
+  --mode online --size size12m --compute-dtype bfloat16 \
+  --batch-size 16 --batch-length 48 --lr 2e-5 --train-ratio 128 \
+  --online-frac 0.5 --min-online-steps 1500 --replay-capacity 60000 \
+  --save-every-s 300 --online-duration-s 3000 \
+  --load-ckpt "$ROOT/runs/v2_stage2_online/latest.pkl" \
+  --data-dirs "$ROOT/v2_online_data" --logdir "$ROOT/runs/v4_online" \
+  >"$LOGS/v4_online_server.log" 2>&1 &
+srv_pid=$!
+wait_server "$LOGS/v4_online_server.log"
+
+mark "V4_ONLINE_POOL"
+"$NAVPY" -u "$ROOT/ops/run_pool.py" \
+  --workers 3 --driver dreamer --focus-prob 0.6 --yaw-jitter-deg 10 --dr --anti-stuck off \
+  --max-steps 400 --duration-s 2900 --target-steps 0 --seed 5100 \
+  --out-dir "$ROOT/v4_online_data" --runs-dir "$ROOT/runs/v4_online_logs" \
+  2>&1 | tee "$LOGS/v4_pool.log"
+
+mark "WAIT_FINAL_CHECKPOINT"
+for ((i=0; i<75; i++)); do
+  if ! kill -0 "$srv_pid" 2>/dev/null; then break; fi
+  sleep 2
+done
+if kill -0 "$srv_pid" 2>/dev/null; then
+  mark "Online server timeout after 150s"
+  stop_server
+else
+  wait "$srv_pid"
+fi
+srv_pid=""
+if [[ ! -s "$CKPT" || $(stat -c %Y "$CKPT") -lt $online_start ]]; then
+  mark "ERROR no checkpoint saved by this run"
+  exit 1
+fi
+if ! grep -Fq 'Final checkpoint saved' "$LOGS/v4_online_server.log"; then
+  mark "Using latest completed checkpoint from this run"
+fi
+
+mark "V4_EXPORT_ONNX"
+python3 "$ROOT/src/export_dreamer_onnx.py" --ckpt "$CKPT" --out "$ROOT/verify/v4_online.onnx" \
+  2>&1 | tee "$LOGS/v4_export.log" || mark "WARN ONNX export failed, continuing to eval"
+
+mark "V4_EVAL_SERVER"
+rm -f "$SOCK"
+"$NAVPY" -u "$ROOT/src/dreamer_3dgs_server.py" \
+  --mode eval --size size12m --compute-dtype bfloat16 --batch-size 2 --batch-length 16 \
+  --load-ckpt "$CKPT" --logdir "$ROOT/runs/v4_eval_srv" \
+  >"$LOGS/v4_eval_server.log" 2>&1 &
+srv_pid=$!
+wait_server "$LOGS/v4_eval_server.log"
+
+eval_args=(--out-dir "$EVAL_OUT" --runs-dir "$ROOT/eval_runs_v4" --max-legs 60
+           --max-steps-per-leg 1400 --budget-s 3300 --anti-stuck on)
+for pass in 1 2 3; do
+  mark "V4_EVAL_PASS_$pass"
+  "$NAVPY" -u "$ROOT/ops/run_stage3_eval.py" "${eval_args[@]}" 2>&1 | tee "$LOGS/v4_eval_pass_$pass.log"
+  if python3 -c 'import json, sys; sys.exit(0 if json.load(open(sys.argv[1]))["finished"] else 1)' "$EVAL_OUT/summary.json"; then
+    mark "ALL_V4_COMPLETE"
+    exit 0
+  fi
+  if [[ $pass == 1 ]]; then eval_args+=(--resume); fi
+done
+mark "V4_EVAL_INCOMPLETE"
+exit 1

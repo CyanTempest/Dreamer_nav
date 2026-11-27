@@ -86,18 +86,21 @@ class TrailReferee:
         s_val, lat, clr, width, roll, pitch, yaw, herr = self.locate(pose_matrix, prev_s)
         ds = float(np.clip(s_val - prev_s, -0.5, 0.6))
 
-        # Dense, physics-grounded v3 navigation reward:
+        # Dense, bounded v3.1 navigation reward:
         #   - forward progress + heading alignment + centering + clearance + attitude/steep stability (v2)
-        #   - dense progressive stagnation penalty after 2.0s (visible inside DreamerV3 15-step/3s imagination!)
+        #   - bounded progressive stagnation penalty after 3.0s (max -0.24/step, total ~-15 on stuck so DreamerV3 retnorm stays stable)
+        #   - explicit stall-breakout recovery bonus when regaining forward motion
         #   - dense anti-reverse heading penalty (kills 180-deg U-turns before reverse limit triggers)
         a0 = float(np.clip(action[0], -1.0, 1.0))
-        vx_est = ((a0 + 0.80) / 1.80) * 0.58 if a0 >= -0.80 else ((a0 + 0.80) / 0.20) * 0.20
+        vx_est = ((a0 + 1.0) * 0.5) * 0.58
         cos_h = math.cos(herr)
         rew = 3.2 * ds + 0.22 * cos_h
         if cos_h < 0.1:
             rew -= 0.55 * (0.1 - cos_h)
-        if stall_s > 2.0:
-            rew -= 0.22 * min(6.0, stall_s - 2.0)
+        if stall_s > 3.0:
+            rew -= 0.08 * min(3.0, stall_s - 3.0)
+        if stall_s > 1.5 and ds > 0.02:
+            rew += 0.40 * ds
         rew -= 0.30 * max(0.0, abs(lat) - 0.30)
         rew -= 0.80 * max(0.0, 0.35 - clr)
         rew -= 0.28 * (roll * roll + max(0.0, abs(pitch) - 0.22) ** 2)
@@ -125,7 +128,7 @@ class TrailReferee:
             done = True
             terminal = True
             reason = "off_route"
-        elif stall_s >= 18.0:
+        elif stall_s >= 12.0:
             rew -= 8.0
             done = True
             terminal = True

@@ -56,6 +56,9 @@ class SafetyAndAntiStuckController:
         self.rev_vx = float(anti.get("reverse_vx", -0.14))
         self.rev_s = float(anti.get("reverse_seconds", 0.9))
         self.turn_wz = float(anti.get("turn_wz", 0.42))
+        self.escape_pitch = float(anti.get("no_reverse_pitch_rad", 0.10))
+        self.escape_roll = float(anti.get("no_reverse_roll_rad", 0.12))
+        self.steep_turn_wz = float(anti.get("steep_turn_wz", 0.35))
         self.turn_s = float(anti.get("turn_seconds", 1.4))
         self.cooldown_s = float(anti.get("cooldown_seconds", 3.0))
 
@@ -107,7 +110,9 @@ class SafetyAndAntiStuckController:
             return ControlDecision(0.0, 0.0, "safety_stop", f"tilt_abort(r={roll:.2f},p={pitch:.2f})", stagnation_s)
 
         # 2. Anti-stuck escape FSM (pure onboard LiDAR-checked recovery)
+        steep_bev = metrics.front_steep_rise_m > 0.143  # nav4 steep_rise = 1/7
         if self.anti_enabled:
+            tilted = steep_bev or abs(pitch) > self.escape_pitch or abs(roll) > self.escape_roll
             if self.escape_phase == "idle":
                 if (
                     now_s >= self.cooldown_until
@@ -116,7 +121,7 @@ class SafetyAndAntiStuckController:
                 ):
                     # Choose turn direction toward the more open side of the BEV corridor
                     self.escape_turn_dir = 1.0 if metrics.left_open_score >= metrics.right_open_score else -1.0
-                    if metrics.rear_clearance_m >= self.rear_rev_m:
+                    if not tilted and metrics.rear_clearance_m >= self.rear_rev_m:
                         self.escape_phase = "reverse"
                         self.escape_phase_end = now_s + self.rev_s
                     else:
@@ -124,7 +129,7 @@ class SafetyAndAntiStuckController:
                         self.escape_phase_end = now_s + self.turn_s
 
             if self.escape_phase == "reverse":
-                if now_s >= self.escape_phase_end or metrics.rear_clearance_m < self.rear_rev_m * 0.85:
+                if tilted or now_s >= self.escape_phase_end or metrics.rear_clearance_m < self.rear_rev_m * 0.85:
                     self.escape_phase = "turn"
                     self.escape_phase_end = now_s + self.turn_s
                 else:
@@ -136,7 +141,13 @@ class SafetyAndAntiStuckController:
                     self.escape_phase = "idle"
                     self.cooldown_until = now_s + self.cooldown_s
                 else:
-                    vx, wz = self._slew(0.04, self.escape_turn_dir * min(self.turn_wz, self.max_wz), dt)
+                    turn_wz = min(self.turn_wz, self.max_wz)
+                    if tilted:
+                        turn_wz = min(turn_wz, self.steep_turn_wz)
+                        # Remove unsafe carryover before slewing toward the open side.
+                        self.prev_vx = 0.0
+                        self.prev_wz = float(np.clip(self.prev_wz, -turn_wz, turn_wz))
+                    vx, wz = self._slew(0.0 if tilted else 0.04, self.escape_turn_dir * turn_wz, dt)
                     return ControlDecision(vx, wz, "escape_turn", "anti_stuck_turn_to_open", stagnation_s)
 
         # 3. Normal policy command clamped by v2 steep-stair IMU/BEV stability envelope
@@ -159,7 +170,6 @@ class SafetyAndAntiStuckController:
             reason = f"rear_clearance({metrics.rear_clearance_m:.2f}m)"
 
         # v2 IMU + BEV steep-stair speed envelope (proven 16 -> 1 flips!)
-        steep_bev = metrics.front_steep_rise_m > 0.143  # nav4 steep_rise = 1/7
         if vx > 0.0:
             if abs(pitch) > self.pitch_steep or abs(roll) > self.roll_steep:
                 vx = min(vx, self.vx_steep_cap)

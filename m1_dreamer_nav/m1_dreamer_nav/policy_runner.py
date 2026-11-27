@@ -39,7 +39,18 @@ class DreamerOnnxPolicy:
     """Stateful DreamerV3 ONNX policy runner (rgb + bev_geo + bev_aux + state + recurrent carry)."""
 
     def __init__(self, onnx_path: str, max_vx_fwd: float = 0.40, max_vx_rev: float = 0.18, max_wz: float = 0.55):
-        import onnxruntime as ort
+        try:
+            import onnxruntime as ort
+        except ImportError:
+            import sys
+            ver = f"{sys.version_info.major}.{sys.version_info.minor}"
+            for cand in (
+                Path.home() / "m1_venv" / "lib" / f"python{ver}" / "site-packages",
+                Path.home() / "m1_venv" / "lib64" / f"python{ver}" / "site-packages",
+            ):
+                if cand.is_dir() and str(cand) not in sys.path:
+                    sys.path.append(str(cand))
+            import onnxruntime as ort
 
         self.onnx_path = str(onnx_path)
         self.max_vx_fwd = float(max_vx_fwd)
@@ -66,6 +77,7 @@ class DreamerOnnxPolicy:
             meta = self.input_meta[name]
             shape = [d if isinstance(d, int) and d > 0 else 1 for d in meta.shape]
             self.carry[name] = np.zeros(shape, dtype=np.float32)
+        self._is_first = True
 
     def act(
         self,
@@ -89,10 +101,13 @@ class DreamerOnnxPolicy:
             feed["bev_aux"] = np.asarray(bev_aux, dtype=np.uint8)[None]
         if "state" in self.input_meta:
             feed["state"] = st
+        if "is_first" in self.input_meta:
+            feed["is_first"] = np.array([1.0 if self._is_first else 0.0], dtype=np.float32)
         feed.update(self.carry)
 
         outputs = self.session.run(self.output_names, feed)
         out_map = dict(zip(self.output_names, outputs))
+        self._is_first = False
 
         # Update recurrent carry tensors
         for name in self.carry_names:
@@ -103,7 +118,9 @@ class DreamerOnnxPolicy:
         action = np.asarray(out_map["action"], dtype=np.float32).reshape(-1)
         a_vx = float(np.clip(action[0], -1.0, 1.0))
         a_wz = float(np.clip(action[1], -1.0, 1.0))
-        vx = a_vx * self.max_vx_fwd if a_vx >= 0.0 else a_vx * self.max_vx_rev
+        # Exact v2/v3.1 linear forward action curve (matching matrix_3dgs_worker.py);
+        # reverse deadlock escape is handled by the pure-onboard SafetyAndAntiStuckController.
+        vx = ((a_vx + 1.0) * 0.5) * self.max_vx_fwd
         wz = a_wz * self.max_wz
         return vx, wz
 
